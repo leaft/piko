@@ -3,7 +3,14 @@ package dev.piko.shared.state
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.piko.shared.data.DriveChange
+import dev.piko.shared.data.DriveFolderScope
+import dev.piko.shared.data.GalleryOrder
+import dev.piko.shared.data.GalleryTimelineReader
+import dev.piko.shared.data.GalleryTimelineStore
 import dev.piko.shared.data.PikoDriveRepository
+import dev.piko.shared.data.isDriveFolderId
+import dev.piko.shared.data.treeEpochMillis
 import dev.piko.shared.data.PikoFileSortOrder
 import dev.piko.shared.data.PikoPathBreadcrumb
 import dev.piko.shared.data.VaultEntry
@@ -18,18 +25,26 @@ import dev.piko.shared.runtime.PikoWorkloadGovernor
 import io.github.nihildigit.pikpak.FileStat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
 
 /**
- * 浏览页拥有的画廊：换根目录、换号或释放 owner scope 时停止。每次请求有目录预算，
- * 只有接近已经展示的末尾才继续列目录；没有视频的大目录树也不会在后台一直走到底。
+ * 浏览页拥有的画廊：换根目录、换号或释放 owner scope 时停止。
+ * 分散浏览随视口发现，云盘时间顺序自动补齐持久索引，展示时按本地页读取。
  */
+@OptIn(FlowPreview::class)
 class GallerySession(
     private val driveRepo: PikoDriveRepository,
     ownerScope: CoroutineScope,
+    initialRange: DriveFolderScope = DriveFolderScope(),
 ) {
     private val scope = CoroutineScope(ownerScope.coroutineContext + SupervisorJob(ownerScope.coroutineContext[Job]))
     var root by mutableStateOf<PikoPathBreadcrumb?>(null)
@@ -66,6 +81,34 @@ class GallerySession(
     var failedFolders by mutableStateOf<Map<String, Throwable>>(emptyMap())
         private set
 
+    private var folderScope = initialRange
+    private var order = GalleryOrder.SPREAD
+    private var openedSelection: List<FileStat>? = null
+    private var hasScrolled = false
+    private var orderedMedia: List<FileStat>? = null
+    private var orderedOffset = 0
+    private var timeSnapshotStale = false
+    var showingTimeOrder by mutableStateOf(false)
+        private set
+    var timeOrderReady by mutableStateOf(false)
+        private set
+    var timeOrderPending by mutableStateOf(false)
+        private set
+    var layoutRevision by mutableStateOf(0)
+        private set
+    var mediaTimes by mutableStateOf<Map<String, Long>>(emptyMap())
+        private set
+    var mediaDays by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+    var mediaDayZone by mutableStateOf<String?>(null)
+        private set
+
+    private var timeline: GalleryTimelineReader? = null
+    private var timelineView: GalleryTimelineStore.View? = null
+    private var timelineCursor: GalleryTimelineStore.Cursor? = null
+    private var timelineRevision: Long? = null
+    private var timelineUpdatePending = false
+
     private var selectedIds: Set<String>? = null
     private var selectedVaultEntryIds: Set<String> = emptySet()
     private var selectedParentIds: Set<String> = emptySet()
@@ -91,7 +134,36 @@ class GallerySession(
             }
         }
         scope.launch {
+            driveRepo.observeTreeCacheReady().debounce(150L).collect {
+                val reader = timeline ?: return@collect
+                val view = timelineView ?: return@collect
+                if (failedFolders.isNotEmpty()) return@collect
+                val dirty = withContext(Dispatchers.IO) {
+                    runCatching { reader.needsUpdate(view, TimeZone.currentSystemDefault()) }.getOrDefault(false)
+                }
+                if (dirty && reader === timeline) {
+                    if (loading) timelineUpdatePending = true else loadTimeline(update = true)
+                }
+            }
+        }
+        scope.launch {
             driveRepo.folderChanges.collect { change ->
+                if (timeline != null) {
+                    if (loading) timelineUpdatePending = true else loadTimeline(update = true)
+                    return@collect
+                }
+                if (root != null && orderedMedia != null &&
+                    (change.folders == null || change.folders.orEmpty().any { it in discoveredFolders })
+                ) {
+                    invalidateTimeSnapshot(change)
+                    return@collect
+                }
+                if (root != null && selectedIds == null && folderScope.excludedIds.isNotEmpty() &&
+                    (change is DriveChange.Moved || change is DriveChange.Restored || change is DriveChange.Trashed || change is DriveChange.Deleted)
+                ) {
+                    restart()
+                    return@collect
+                }
                 if (root != null && (change.folders == null || change.folders.orEmpty().any { it in discoveredFolders })) {
                     refreshFolders(change.folders?.intersect(discoveredFolders) ?: (folderVideos.keys + requireNotNull(root).id))
                 }
@@ -99,10 +171,43 @@ class GallerySession(
         }
     }
 
+    private fun rangeFor(path: List<PikoPathBreadcrumb>): DriveFolderScope =
+        if (path.all { isDriveFolderId(it.id) }) folderScope else DriveFolderScope()
+
+    private fun folderAllowed(id: String): Boolean {
+        val range = rangeFor(rootPath)
+        if (!range.allowsChild(id)) return false
+        if (range.excludedIds.isEmpty()) return range.ready
+        // Traversal may know the edge before the repository publishes it. Known ancestor moves must still win.
+        val knownPath = driveRepo.folderIndex.pathTo(id)
+        return knownPath == null || range.allowsPath(knownPath)
+    }
+
+    fun updateBrowseOptions(range: DriveFolderScope, sort: GalleryOrder) {
+        if (folderScope == range && order == sort) return
+        folderScope = range
+        order = sort
+        restart()
+    }
+
+    fun markScrolled() { hasScrolled = true }
+
+    private fun restart() {
+        if (!shown) return
+        val path = root?.let { driveRepo.folderIndex.pathTo(it.id) }?.takeIf { it.lastOrNull()?.id == root?.id } ?: rootPath
+        val selection = openedSelection
+        close()
+        open(path, selection, includeImages)
+    }
+
     fun updateIncludeImages(enabled: Boolean) {
         if (includeImages == enabled) return
         includeImages = enabled
         if (root == null) return
+        if (order != GalleryOrder.SPREAD) {
+            restart()
+            return
+        }
         rebuildCandidates()
         val traversal = discovery
         if (enabled) {
@@ -134,7 +239,14 @@ class GallerySession(
         rootPath = path
         root = folder
         account = owner
+        openedSelection = selected
         selectedIds = ids
+        layoutRevision++
+        if (!rangeFor(path).allowsPath(path)) {
+            isComplete = rangeFor(path).ready
+            return
+        }
+        timeOrderPending = order != GalleryOrder.SPREAD
         selectedVaultEntryIds = selection?.mapNotNullTo(HashSet()) { VaultEntry.entryIdOf(it.id) }.orEmpty()
         selectedParentIds = selection?.mapTo(LinkedHashSet()) { it.parentId }.orEmpty()
         selectedMediaTotal = selection?.size
@@ -154,7 +266,11 @@ class GallerySession(
                         workOf.putAll(batch.workOf)
                     }
                     rebuildCandidates()
-                    appendCandidates(Int.MAX_VALUE)
+                    if (order == GalleryOrder.SPREAD) appendCandidates(Int.MAX_VALUE)
+                    else {
+                        prepareTimeOrder(request)
+                        if (request != generation) return@launch
+                    }
                     hasMore = false
                     isComplete = true
                 } finally {
@@ -163,20 +279,85 @@ class GallerySession(
             }
             return
         }
-        discovery = VideoDiscovery(driveRepo, owner, folder.id, includeImages = true)
-        discoveredFolders += folder.id
+        if (order != GalleryOrder.SPREAD && path.all { isDriveFolderId(it.id) }) {
+            val request = ++generation
+            loading = true
+            scanJob = scope.launch {
+                val reader = withContext(Dispatchers.IO) { driveRepo.galleryTimelineReader(owner) }
+                if (request != generation || driveRepo.currentAccount != owner) return@launch
+                loading = false
+                if (reader == null) startDiscovery(owner, folder.id)
+                else {
+                    timeline = reader
+                    timelineView = GalleryTimelineStore.View(folder.id, rangeFor(path), showImages)
+                    loadTimeline(update = true)
+                }
+            }
+            return
+        }
+        startDiscovery(owner, folder.id)
+    }
+
+    private fun startDiscovery(owner: String, folderId: String) {
+        discovery = VideoDiscovery(
+            driveRepo, owner, folderId, includeImages = true,
+            folderAllowed = { folderAllowed(it.id) },
+            canReadFolder = ::folderAllowed,
+        )
+        discoveredFolders += folderId
         hasMore = true
         requestMore()
     }
 
+    private fun invalidateTimeSnapshot(change: DriveChange) {
+        val changedIds = when (change) {
+            is DriveChange.Moved -> change.ids.toSet()
+            is DriveChange.Trashed -> change.ids.toSet()
+            is DriveChange.Deleted -> change.ids.toSet()
+            else -> emptySet()
+        }
+        files = files.filter { file ->
+            file.id !in changedIds && file.parentId !in changedIds && folderAllowed(file.parentId) &&
+                pathTo(file.parentId)?.none { it.id in changedIds } != false
+        }
+        orderedMedia = null
+        timeSnapshotStale = true
+        timeOrderReady = true
+        hasMore = false
+    }
+
     fun refresh() {
         val rootId = root?.id ?: return
+        if (timeline != null) {
+            if (loading) timelineUpdatePending = true else loadTimeline(update = true)
+            return
+        }
+        if (timeSnapshotStale) {
+            restart()
+            return
+        }
+        if (orderedMedia != null && !showingTimeOrder) {
+            applyTimeOrder()
+            return
+        }
+        if (showingTimeOrder) {
+            restart()
+            return
+        }
         refreshFolders(if (selectedIds != null) selectedParentIds else folderVideos.keys + rootId)
     }
 
     fun requestMore() {
-        val traversal = discovery ?: return
         if (loading || !hasMore) return
+        if (timeline != null) {
+            loadTimeline(update = false)
+            return
+        }
+        if (showingTimeOrder) {
+            appendTimePage()
+            return
+        }
+        val traversal = discovery ?: return
         loading = true
         val request = ++generation
         scanJob = scope.launch {
@@ -185,10 +366,12 @@ class GallerySession(
                 var listed = 0
                 while (traversal.hasPending && listed < FOLDERS_PER_REQUEST) {
                     // 先看几个来源，再排这一批；后续有足够的已发现候选时无需继续扫描。
-                    val uniquePending = folderVideos.values.asSequence().flatten()
-                        .filter { it.isDiscoverableGalleryMedia(includeImages) }
-                        .map { it.clipContentKey() }.distinct().count { it !in emitted }
-                    if (uniquePending >= FILES_PER_REQUEST && (files.isNotEmpty() || listed >= OPENING_FOLDERS)) break
+                    if (order == GalleryOrder.SPREAD && (files.isNotEmpty() || listed >= OPENING_FOLDERS)) {
+                        val uniquePending = folderVideos.values.asSequence().flatten()
+                            .filter { it.isDiscoverableGalleryMedia(includeImages) }
+                            .map { it.clipContentKey() }.distinct().count { it !in emitted }
+                        if (uniquePending >= FILES_PER_REQUEST) break
+                    }
                     val allowedConcurrency = PikoWorkloadGovernor.Shared.awaitDiscoveryConcurrency(DISCOVERY_CONCURRENCY)
                     if (discovery !== traversal || request != generation) return@launch
                     val budget = if (files.isEmpty() && listed < OPENING_FOLDERS) {
@@ -197,20 +380,31 @@ class GallerySession(
                         (FOLDERS_PER_REQUEST - listed).coerceAtMost(allowedConcurrency)
                     }
                     val batches = traversal.nextBatch(budget, allowedConcurrency)
+                    if (discovery !== traversal || request != generation) return@launch
                     if (batches.isEmpty()) break
                     listed += batches.size
                     batches.forEach(::rememberBatch)
                 }
                 if (discovery !== traversal || request != generation) return@launch
-                rebuildCandidates()
-                appendCandidates()
+                if (order == GalleryOrder.SPREAD || files.isEmpty() || files.takeLast(LOAD_AHEAD_FILES).any { it.id in visibleIds }) {
+                    rebuildCandidates()
+                    appendCandidates()
+                }
                 updateProgress(traversal)
+                if (order != GalleryOrder.SPREAD && traversal.isComplete && orderedMedia == null) {
+                    prepareTimeOrder(request)
+                }
             } catch (error: CancellationException) {
                 throw error
             } finally {
                 if (discovery === traversal && request == generation) {
                     loading = false
-                    if (files.size > previousSize) onVisibleFilesChanged(visibleIds)
+                    if (order != GalleryOrder.SPREAD && traversal.hasPending && traversal.failedFolders.isEmpty()) {
+                        scope.launch {
+                            yield()
+                            if (discovery === traversal && request == generation) requestMore()
+                        }
+                    } else if (files.size > previousSize) onVisibleFilesChanged(visibleIds)
                 }
             }
         }
@@ -227,6 +421,10 @@ class GallerySession(
 
     fun retry() {
         if (loading) return
+        if (timeline != null) {
+            loadTimeline(update = true)
+            return
+        }
         val traversal = discovery
         if (traversal == null) {
             if (selectedIds != null && failedFolders.isNotEmpty()) refreshFolders(failedFolders.keys.toList())
@@ -263,6 +461,22 @@ class GallerySession(
         shown = false
         root = null
         selectedIds = null
+        openedSelection = null
+        hasScrolled = false
+        orderedMedia = null
+        orderedOffset = 0
+        timeSnapshotStale = false
+        showingTimeOrder = false
+        timeOrderReady = false
+        timeOrderPending = false
+        mediaTimes = emptyMap()
+        mediaDays = emptyMap()
+        mediaDayZone = null
+        timeline = null
+        timelineView = null
+        timelineCursor = null
+        timelineRevision = null
+        timelineUpdatePending = false
         selectedVaultEntryIds = emptySet()
         selectedParentIds = emptySet()
         selectedVideoCount = null
@@ -290,6 +504,154 @@ class GallerySession(
         scope.cancel()
     }
 
+    private fun loadTimeline(update: Boolean) {
+        val reader = timeline ?: return
+        val view = timelineView ?: return
+        val currentPath = driveRepo.folderIndex.pathTo(view.root) ?: rootPath
+        if (!view.range.allowsPath(currentPath)) {
+            files = emptyList()
+            mediaTimes = emptyMap()
+            mediaDays = emptyMap()
+            timelineCursor = null
+            timelineRevision = null
+            hasMore = false
+            isComplete = true
+            timeOrderPending = false
+            return
+        }
+        val request = ++generation
+        val sort = order
+        val zone = TimeZone.currentSystemDefault()
+        val before = timelineCursor
+        val loaded = files.size
+        loading = true
+        scanJob = scope.launch {
+            try {
+                if (update) {
+                    if (timelineRevision == null) {
+                        val existing = withContext(Dispatchers.IO) { reader.page(view, sort, FILES_PER_REQUEST) }
+                        if (request != generation) return@launch
+                        if (existing != null) showTimelinePage(existing, append = false)
+                    }
+                    val failures = withContext(Dispatchers.IO) { reader.prepare(view, zone) }
+                    if (request != generation) return@launch
+                    failedFolders = failures
+                    if (failures.isNotEmpty()) return@launch
+                }
+                val revision = timelineRevision
+                val replace = update || before == null
+                val page = withContext(Dispatchers.IO) {
+                    val next = reader.page(
+                        view, sort,
+                        limit = if (replace) maxOf(FILES_PER_REQUEST, loaded) else FILES_PER_REQUEST,
+                        after = before.takeUnless { replace },
+                        through = before.takeIf { replace },
+                        unchanged = revision.takeIf { replace },
+                    )
+                    // Another tab may have published an update between two page reads.
+                    if (!replace && next != null && next.revision != revision) {
+                        reader.page(view, sort, loaded + FILES_PER_REQUEST, through = before)
+                    } else next
+                }
+                if (request != generation) return@launch
+                if (page != null && (!replace || page.revision != revision)) {
+                    showTimelinePage(page, append = !replace && page.revision == revision)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (request == generation) {
+                    PikoLog.w(TAG, "Failed to open gallery timeline for ${logFolder(view.root)}", error)
+                    failedFolders = mapOf(view.root to error)
+                }
+            } finally {
+                if (request == generation) {
+                    loading = false
+                    val pending = timelineUpdatePending
+                    timelineUpdatePending = false
+                    if (pending && failedFolders.isEmpty()) loadTimeline(update = true)
+                    else if (files.size > loaded) onVisibleFilesChanged(visibleIds)
+                }
+            }
+        }
+    }
+
+    private fun showTimelinePage(page: GalleryTimelineStore.Page, append: Boolean) {
+        val pageFiles = page.rows.map { it.file }
+        val times = page.rows.filter { it.cursor.missing == 0L }.associate { it.file.id to it.cursor.time }
+        val days = page.rows.associate { it.file.id to it.day }
+        files = if (append) files + pageFiles else pageFiles
+        mediaTimes = if (append) mediaTimes + times else times
+        mediaDays = if (append) mediaDays + days else days
+        mediaDayZone = page.zone
+        timelineCursor = page.rows.lastOrNull()?.cursor ?: timelineCursor.takeIf { append }
+        timelineRevision = page.revision
+        showingTimeOrder = true
+        timeOrderPending = false
+        hasMore = page.more
+        isComplete = !page.more
+        requestedAtSize = -1
+    }
+
+    private suspend fun prepareTimeOrder(request: Long) {
+        val batches = folderVideos.values.toList()
+        val sort = order
+        val images = includeImages
+        val (times, sorted) = withContext(Dispatchers.Default) {
+            val representatives = HashMap<String, FileStat>()
+            for (batch in batches) {
+                for (file in batch) {
+                    if (!file.isDiscoverableGalleryMedia(images) || !file.hasGalleryCover()) continue
+                    val key = file.clipContentKey()
+                    val prior = representatives[key]
+                    if (prior == null || prior.isVaulted && !file.isVaulted ||
+                        prior.isVaulted == file.isVaulted && file.id < prior.id
+                    ) representatives[key] = file
+                }
+            }
+            val items = representatives.values
+            val originalTimes = driveRepo.originalCreatedAtMillisBatch(items.map { it.id })
+            val times = items.mapNotNull { file ->
+                val time = file.params["piko_original_created_at"]?.toLongOrNull()
+                    ?: originalTimes[file.id] ?: treeEpochMillis(file.createdTime)
+                time?.let { file.id to it }
+            }.toMap()
+            val sorted = items.sortedWith(
+                compareBy<FileStat> { times[it.id] == null }.thenComparator { left, right ->
+                    val a = times[left.id] ?: 0L
+                    val b = times[right.id] ?: 0L
+                    if (sort == GalleryOrder.NEWEST) b.compareTo(a) else a.compareTo(b)
+                }.thenBy(FileStat::id),
+            )
+            times to sorted
+        }
+        if (request != generation) return
+        mediaTimes = times
+        orderedMedia = sorted
+        timeOrderPending = false
+        timeOrderReady = true
+        if (!hasScrolled || selectedIds != null) applyTimeOrder()
+    }
+
+    private fun applyTimeOrder() {
+        showingTimeOrder = true
+        timeOrderReady = false
+        orderedOffset = 0
+        files = emptyList()
+        requestedAtSize = -1
+        layoutRevision++
+        appendTimePage()
+    }
+
+    private fun appendTimePage() {
+        val items = orderedMedia ?: return
+        val end = (orderedOffset + FILES_PER_REQUEST).coerceAtMost(items.size)
+        files = files + items.subList(orderedOffset, end)
+        orderedOffset = end
+        hasMore = end < items.size
+        isComplete = !hasMore
+    }
+
     private fun appendCandidates(limit: Int = FILES_PER_REQUEST) {
         fun candidate(file: FileStat) = FeedCandidate(
             file.id, file.parentId, workOf[file.id] ?: "id:${file.id}", file.clipContentKey(),
@@ -312,7 +674,7 @@ class GallerySession(
             PikoLog.w(TAG, "Failed to list gallery folder ${logFolder(batch.folderId)} during discovery (retryable)", error)
             return
         }
-        discoveredFolders += batch.files.filter { it.isFolder }.map { it.id }
+        discoveredFolders += batch.files.filter { it.isFolder && folderAllowed(it.id) }.map { it.id }
         folderVideos[batch.folderId].orEmpty().forEach { workOf.remove(it.id) }
         folderVideos[batch.folderId] = batch.files.filter { it.isDiscoverableGalleryMedia(includeImages = true) && it.hasGalleryCover() }
         workOf.putAll(batch.workOf)
@@ -338,7 +700,11 @@ class GallerySession(
         val traversal = discovery
         val selectedVideoIds = selectedIds.orEmpty()
         if (traversal == null && selectedVideoIds.isEmpty()) return
-        pendingRefresh += ids
+        if (showingTimeOrder || orderedMedia != null || timeSnapshotStale) {
+            restart()
+            return
+        }
+        pendingRefresh += if (traversal == null) ids else ids.filter(::folderAllowed)
         if (pendingRefresh.isEmpty()) return
         val resumeOpening = loading && files.isEmpty()
         val previousJob = scanJob
@@ -382,6 +748,7 @@ class GallerySession(
                 val targets = pendingRefresh.toList()
                 // 先重列所有受影响层，再判断目录是否移出范围，避免同一子树在范围内移动时短暂消失。
                 for (id in targets) {
+                    if (!folderAllowed(id)) continue
                     batches += traversal.refreshFolder(id)
                 }
                 if (discovery !== traversal || request != generation) return@launch
@@ -389,7 +756,7 @@ class GallerySession(
                 pendingRefresh.removeAll(targets.toSet())
                 folders = driveRepo.folderIndex.flow.value
                 val rootId = root?.id
-                val removed = traversal.folderIds.filterTo(hashSetOf()) { it != rootId && pathTo(it) == null }
+                val removed = traversal.folderIds.filterTo(hashSetOf()) { it != rootId && (pathTo(it) == null || !folderAllowed(it)) }
                 traversal.forgetFolders(removed)
                 removed.forEach(folderVideos::remove)
                 discoveredFolders.removeAll(removed)
@@ -397,6 +764,7 @@ class GallerySession(
                 // 更新元数据不重新挑已显示项；删除后的缺口补在尾部。原本已列完时，新内容也留在尾部。
                 appendCandidates(if (wasComplete || previousSize == 0) FILES_PER_REQUEST else (previousSize - files.size).coerceAtLeast(0))
                 updateProgress(traversal)
+                if (order != GalleryOrder.SPREAD && traversal.isComplete) prepareTimeOrder(request)
             } catch (error: CancellationException) {
                 throw error
             } finally {

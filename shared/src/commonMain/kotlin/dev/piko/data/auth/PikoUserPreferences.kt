@@ -1,6 +1,7 @@
 package dev.piko.data.auth
 
 import dev.piko.shared.data.DriveAppearancePrefs
+import dev.piko.shared.data.DriveGalleryPreferences
 import dev.piko.shared.media.player.PlayerLayoutPrefs
 import dev.piko.shared.media.player.SubtitleStylePrefs
 import dev.piko.shared.net.ProxySetting
@@ -168,6 +169,10 @@ interface PikoUserPreferences {
     /** 瀑布流是否一并展示图片，默认开启。 */
     val galleryShowImagesFlow: Flow<Boolean> get() = flowOf(true)
     suspend fun setGalleryShowImages(show: Boolean) {}
+
+    fun currentDriveGalleryPreferences(account: String): DriveGalleryPreferences? = null
+    fun driveGalleryPreferencesFor(account: String): Flow<DriveGalleryPreferences> = flowOf(DriveGalleryPreferences())
+    suspend fun updateDriveGalleryPreferencesFor(account: String, update: (DriveGalleryPreferences) -> DriveGalleryPreferences) {}
 
     val appLanguageFlow: Flow<AppLanguage> get() = flowOf(AppLanguage.SYSTEM)
     suspend fun setAppLanguage(language: AppLanguage) {}

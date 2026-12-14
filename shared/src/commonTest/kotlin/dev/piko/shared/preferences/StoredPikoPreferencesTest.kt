@@ -256,6 +256,35 @@ class StoredPikoPreferencesTest {
         assertEquals("https://mt-b.example", reopened.metaTubeUrlFlowFor(accountB).first())
     }
 
+    @Test
+    fun driveGalleryPreferencesPreserveIndependentAccountChoicesAfterReopen() = runBlocking {
+        val settings = FakeSettings()
+        val prefs = preferences(settings)
+        assertFalse(prefs.driveGalleryPreferencesFor("first").first().openOnLaunch)
+        assertEquals(dev.piko.shared.data.GalleryOrder.SPREAD, prefs.driveGalleryPreferencesFor("first").first().order)
+        awaitAll(
+            async {
+                prefs.updateDriveGalleryPreferencesFor("first") { it.copy(excludedFolders = mapOf("" to emptyList())) }
+            },
+            async {
+                prefs.updateDriveGalleryPreferencesFor("first") { it.copy(order = dev.piko.shared.data.GalleryOrder.OLDEST, groupByDate = true) }
+            },
+            async {
+                prefs.updateDriveGalleryPreferencesFor("second") { it.copy(openOnLaunch = true) }
+            },
+        )
+        val reopened = preferences(settings.reopen())
+        val first = reopened.driveGalleryPreferencesFor("first").first()
+        assertEquals(setOf(""), first.excludedFolders.keys)
+        assertFalse(first.openOnLaunch)
+        assertTrue(first.groupByDate)
+        assertEquals(dev.piko.shared.data.GalleryOrder.OLDEST, first.order)
+        val second = reopened.driveGalleryPreferencesFor("second").first()
+        assertTrue(second.openOnLaunch)
+        assertTrue(second.excludedFolders.isEmpty())
+        assertFalse(second.groupByDate)
+    }
+
     private fun preferences(settings: FakeSettings) = StoredPikoPreferences(settings) { FakeVault() }
 
     private class FakeSettings(initial: Map<String, String> = emptyMap()) : PreferenceSettings {

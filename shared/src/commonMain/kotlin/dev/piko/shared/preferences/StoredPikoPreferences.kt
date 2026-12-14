@@ -11,6 +11,7 @@ import dev.piko.data.auth.SnailMode
 import dev.piko.data.auth.accountPreferenceKey
 import dev.piko.shared.auth.SecretVault
 import dev.piko.shared.data.DriveAppearancePrefs
+import dev.piko.shared.data.DriveGalleryPreferences
 import dev.piko.shared.i18n.tr
 import dev.piko.shared.log.PikoLog
 import dev.piko.shared.media.player.PlayerLayoutPrefs
@@ -24,6 +25,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.sync.Mutex
@@ -687,6 +690,26 @@ class StoredPikoPreferences(
     override suspend fun setMetaTubeUrl(url: String) {
         settings.set(KEY_METATUBE_URL, url)
         metaTubeUrl.value = url
+    }
+
+    private val driveGalleryWrites = Mutex()
+    private val driveGalleryValues = MutableStateFlow<Map<String, DriveGalleryPreferences>>(emptyMap())
+    private fun driveGalleryKey(account: String) = "drive.gallery." + accountPreferenceKey(account)
+
+    override fun currentDriveGalleryPreferences(account: String): DriveGalleryPreferences? = driveGalleryValues.value[account]
+
+    override fun driveGalleryPreferencesFor(account: String): Flow<DriveGalleryPreferences> =
+        driveGalleryValues.map { values -> values[account] ?: DriveGalleryPreferences.decode(settings.get(driveGalleryKey(account))) }
+            .distinctUntilChanged()
+
+    override suspend fun updateDriveGalleryPreferencesFor(account: String, update: (DriveGalleryPreferences) -> DriveGalleryPreferences) {
+        if (account.isBlank()) return
+        driveGalleryWrites.withLock {
+            val key = driveGalleryKey(account)
+            val next = update(DriveGalleryPreferences.decode(settings.get(key)))
+            settings.set(key, next.encode())
+            driveGalleryValues.value = driveGalleryValues.value + (account to next)
+        }
     }
 
     private val metaTubeUrlsByAccount = MutableStateFlow<Map<String, MutableStateFlow<String>>>(emptyMap())

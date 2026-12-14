@@ -58,7 +58,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -113,6 +115,18 @@ internal class FolderIndexCoordinator(
     private val changeMarks = MutableStateFlow(ChangeMarks())
     val accountGeneration: Long get() = changeMarks.value.accountResetAt
     val currentSerial: Long get() = changeMarks.value.serial
+
+    private val galleryIndexAttempt = MutableStateFlow<String?>(null)
+
+    internal suspend fun awaitGalleryIndex(account: String): DriveTreeIndex? {
+        if (ctx.treeDatabaseFactory == null) return null
+        combine(galleryIndexAttempt, ctx.clientManager.currentClient) { attempted, client ->
+            attempted == account || client?.account != account
+        }.first { it }
+        return withPikoLock(treeStateLock) {
+            driveTreeIndex.takeIf { ctx.currentAccount == account && dataAccount.value == account && it.isPersistent && !it.isClosed }
+        }
+    }
 
     val syncFolderCache = PikoDriveRepository.SyncFolderCache()
 
@@ -352,6 +366,7 @@ internal class FolderIndexCoordinator(
             }
             ctx.overlay.retireVaultOnAccountSwitchLocked(account)
             dataAccount.value = null
+            galleryIndexAttempt.value = null
             accountBindingReady = false
             persistentOpenFailed = false
             ctx.library.resetOnAccountSwitchLocked()
@@ -405,6 +420,7 @@ internal class FolderIndexCoordinator(
                     accountBindingReady = true
                     persistentOpenFailed = false
                     if (ready.isPersistent) populateDerivedFromTreeLocked()
+                    galleryIndexAttempt.value = account
                     published = true
                 }
             }
@@ -416,6 +432,7 @@ internal class FolderIndexCoordinator(
             withPikoLock(treeStateLock) {
                 if (isActivationTokenCurrent(token)) {
                     persistentOpenFailed = true
+                    galleryIndexAttempt.value = account
                     published = true
                 }
             }

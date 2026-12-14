@@ -15,7 +15,7 @@ internal enum class GalleryShape(val ratio: Double) {
     }
 }
 
-internal data class GalleryLayoutItem(val id: String, val shape: GalleryShape)
+internal data class GalleryLayoutItem(val id: String, val shape: GalleryShape, val day: String? = null)
 internal data class GalleryOccurrenceKey(val column: Int, val ordinal: Long)
 internal data class GalleryPlacement(
     val key: GalleryOccurrenceKey,
@@ -25,6 +25,7 @@ internal data class GalleryPlacement(
     val top: Double,
     val width: Double,
     val height: Double,
+    val dateHeading: String? = null,
 )
 
 internal data class GalleryAnchor(
@@ -48,6 +49,7 @@ internal class GalleryCanvasLayout(private var restoredAnchor: GalleryAnchor? = 
     private var items: List<GalleryLayoutItem> = emptyList()
     private val fixedShapes = LinkedHashMap<String, GalleryShape>()
     private var lanes: List<Lane> = emptyList()
+    private var headings: List<GalleryPlacement> = emptyList()
     private var lastFrame: List<GalleryPlacement> = emptyList()
     private var hasScrolled = restoredAnchor != null
 
@@ -87,9 +89,10 @@ internal class GalleryCanvasLayout(private var restoredAnchor: GalleryAnchor? = 
         height: Double,
         gap: Double,
         extraTileHeight: Double = 0.0,
+        headingHeight: Double = 0.0,
     ): List<GalleryPlacement> {
         require(columns > 0 && width > 0 && height > 0 && gap >= 0 && extraTileHeight >= 0.0)
-        val next = Configuration(columns, width, height, gap, extraTileHeight)
+        val next = Configuration(columns, width, height, gap, extraTileHeight, headingHeight)
         if (items !== rawItemsRef || next != configuration || lanes.isEmpty()) {
             rawItemsRef = items
             if (!hasScrolled) {
@@ -107,7 +110,10 @@ internal class GalleryCanvasLayout(private var restoredAnchor: GalleryAnchor? = 
                 if (anchor != null) restore(anchor)
                 restoredAnchor = null
             } else if (this.items != effectiveItems || lanes.isEmpty()) {
-                val anchor = if (!hasScrolled) anchor() else null
+                val appending = this.items.size <= effectiveItems.size && this.items.indices.all {
+                    this.items[it] == effectiveItems[it]
+                }
+                val anchor = if (!hasScrolled || !appending) retainedAnchor(effectiveItems) else null
                 this.items = effectiveItems
                 lanes = buildLanes(effectiveItems, next)
                 if (anchor != null) restore(anchor)
@@ -122,8 +128,28 @@ internal class GalleryCanvasLayout(private var restoredAnchor: GalleryAnchor? = 
                     next.tileWidth, slot.height,
                 )
             }
-        }
+        } + headings.asSequence()
+            .dropWhile { it.top + it.height < scrollOffset }
+            .takeWhile { it.top <= scrollOffset + height }
+            .map { it.copy(top = it.top - scrollOffset) }
+            .toList()
         return lastFrame
+    }
+
+    private fun retainedAnchor(next: List<GalleryLayoutItem>): GalleryAnchor? {
+        val anchor = anchor() ?: return null
+        val ids = next.mapTo(HashSet(), GalleryLayoutItem::id)
+        if (anchor.fileId in ids) return anchor
+        val nearby = lastFrame.filter { it.fileId in ids }
+            .minByOrNull { kotlin.math.abs(it.top) }
+        if (nearby != null) {
+            return GalleryAnchor(nearby.fileId, nearby.key.ordinal, nearby.key.column, -nearby.top / nearby.height)
+        }
+        val index = items.indexOfFirst { it.id == anchor.fileId }
+        if (index < 0) return null
+        val replacement = items.asSequence().drop(index + 1).firstOrNull { it.id in ids }
+            ?: items.subList(0, index).asReversed().firstOrNull { it.id in ids }
+        return replacement?.let { anchor.copy(fileId = it.id) }
     }
 
     private fun restore(anchor: GalleryAnchor) {
@@ -138,7 +164,19 @@ internal class GalleryCanvasLayout(private var restoredAnchor: GalleryAnchor? = 
     private fun buildLanes(items: List<GalleryLayoutItem>, config: Configuration): List<Lane> {
         val assigned = List(config.columns) { mutableListOf<Slot>() }
         val extents = DoubleArray(config.columns)
+        val dateHeadings = mutableListOf<GalleryPlacement>()
+        var lastDay: String? = null
         items.forEachIndexed { index, item ->
+            val day = item.day
+            if (day != null && day != lastDay && config.headingHeight > 0) {
+                val top = extents.maxOrNull() ?: 0.0
+                dateHeadings += GalleryPlacement(
+                    GalleryOccurrenceKey(-1, dateHeadings.size.toLong()), null, GalleryShape.Landscape,
+                    0.0, top, config.width, config.headingHeight, dateHeading = day,
+                )
+                extents.fill(top + config.headingHeight + config.gap)
+                lastDay = day
+            }
             val column = extents.indices.minBy { extents[it] }
             val top = extents[column]
             val ordinal = assigned[column].size.toLong()
@@ -147,6 +185,7 @@ internal class GalleryCanvasLayout(private var restoredAnchor: GalleryAnchor? = 
             assigned[column] += Slot(ordinal, top, height, item.id, item.shape)
             extents[column] = top + height + config.gap
         }
+        headings = dateHeadings
         return assigned.map { slots -> Lane(slots) }
     }
 
@@ -171,6 +210,7 @@ internal class GalleryCanvasLayout(private var restoredAnchor: GalleryAnchor? = 
         val height: Double,
         val gap: Double,
         val extraTileHeight: Double,
+        val headingHeight: Double,
     ) {
         val tileWidth = ((width - gap * (columns - 1)) / columns).coerceAtLeast(1.0)
     }

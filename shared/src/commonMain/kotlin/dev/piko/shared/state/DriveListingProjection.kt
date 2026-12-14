@@ -156,10 +156,14 @@ internal class DriveListingProjection(
         historyRevision
         optimisticRevision
         val library = ctx.libraryView()
+        val range = ctx.folderScope()
+        if (!range.allowsPath(ctx.activeFolderStack())) return@derivedStateOf emptyList()
         if (ctx.isLocalPlace() || ctx.archiveView() != null || ctx.importPreviewView() != null || library?.isSession == true) {
             baseFiles
         } else {
-            val projected = projection.files(baseFiles, ctx.activeFolderId(), library)
+            val projected = projection.files(baseFiles, ctx.activeFolderId(), library).let { current ->
+                if (range.excludedIds.isEmpty()) current else current.filter { !it.isFolder || range.allowsChild(it.id) }
+            }
             if (library == DriveLibrary.STARRED) {
                 projected
             } else if (library == DriveLibrary.HISTORY || library == DriveLibrary.RECENT) {
@@ -177,7 +181,9 @@ internal class DriveListingProjection(
         val activeFolderId = ctx.activeFolderId()
         analysis?.takeIf {
             it.source === files || (it.folderId != null && it.folderId == loadedFolderId && it.folderId == activeFolderId)
-        }?.structure
+        }?.structure?.takeIf {
+            ctx.folderScope().excludedIds.isEmpty() || analysis?.source === files
+        }
     }
 
     val isDisplayStructureReady: Boolean by derivedStateOf {
@@ -439,8 +445,18 @@ internal class DriveListingProjection(
 
     fun load(refresh: Boolean = false) = load(useCache = !refresh, showRefreshing = refresh)
 
+    fun suspendScopedListing() {
+        loadJob?.cancel()
+        isLoading = false
+        isRefreshing = false
+        loadError = null
+        loadedFolderId = null
+        remoteFiles = emptyList()
+        baseFiles = emptyList()
+    }
+
     internal fun load(useCache: Boolean, showRefreshing: Boolean) {
-        if (!ctx.canAcceptAction()) return
+        if (!ctx.canAcceptAction() || !ctx.folderScope().allowsPath(ctx.activeFolderStack())) return
         val folderId = ctx.activeFolder().id
         ctx.libraryView()?.let { library ->
             loadLibrary(library, useCache, showRefreshing)
@@ -475,7 +491,7 @@ internal class DriveListingProjection(
         loadJob?.cancel()
         loadJob = ctx.scope.launch {
             listingSource.observe(folderId, sortOrder, useCache).collect { result ->
-                if (ctx.activeFolderId() != folderId) return@collect
+                if (ctx.activeFolderId() != folderId || !ctx.folderScope().allowsPath(ctx.activeFolderStack())) return@collect
                 when (result) {
                     DriveListingResult.Loading -> if (useCache && !showRefreshing) isLoading = true
                     DriveListingResult.Gone -> {
@@ -514,7 +530,7 @@ internal class DriveListingProjection(
                             val visible = withImportPreviews(folderId, sorted)
                             Triple(sorted, visible, DriveAnalysisCache.analyze(visible))
                         }
-                        if (ctx.activeFolderId() != folderId) return@collect
+                        if (ctx.activeFolderId() != folderId || !ctx.folderScope().allowsPath(ctx.activeFolderStack())) return@collect
                         Snapshot.withMutableSnapshot {
                             remoteFiles = raw
                             baseFiles = merged

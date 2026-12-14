@@ -116,6 +116,9 @@ import dev.piko.ui.screens.settings.DriveAppearanceCustomizationPage
 import dev.piko.ui.screens.settings.PlayerCustomizationPage
 import dev.piko.ui.screens.settings.OperationHistoryScreen
 import dev.piko.ui.screens.settings.SettingsScreen
+import dev.piko.ui.screens.settings.DriveFolderSettingsScreen
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import dev.piko.ui.screens.settings.WebDavScreen
 import dev.piko.ui.screens.share.MySharesScreen
 import dev.piko.ui.screens.space.SpaceMapScreen
@@ -183,6 +186,7 @@ fun PikoMainScaffold(
     onLogout: () -> Unit,
     videoPlayer: VideoPlayerHost,
     modifier: Modifier = Modifier,
+    consumeColdGalleryLaunch: (() -> Boolean)? = null,
 ) {
     val services = LocalPikoServices.current
     if (services.driveRepository.currentAccount != account) return
@@ -263,6 +267,29 @@ fun PikoMainScaffold(
         ids
     }
     val fileBrowser = workspaceModel.mainBrowser(activeFileTab)
+    val latestFileBrowser by rememberUpdatedState(fileBrowser)
+    LaunchedEffect(account) {
+        if (consumeColdGalleryLaunch?.invoke() != true) return@LaunchedEffect
+        if (backStack.lastOrNull() != Screen.Home || currentTab != MainTab.FILES) return@LaunchedEffect
+        val launchPrefs = snapshotFlow { workspaceModel.driveBrowseOptions.settings }.filterNotNull().first()
+        if (!launchPrefs.openOnLaunch) return@LaunchedEffect
+        snapshotFlow { latestFileBrowser.initialized }.first { it }
+        if (services.driveRepository.currentAccount != account || backStack.lastOrNull() != Screen.Home ||
+            currentTab != MainTab.FILES || services.openDriveRequested.value || services.openTransfersRequested.value ||
+            services.fileHighlightRequested.value != null || services.addLink.state != null
+        ) return@LaunchedEffect
+        val tab = driveWorkspace.activatePrimaryFileBrowser()
+        val browser = workspaceModel.mainBrowser(tab)
+        val path = listOf(PikoDriveRepository.ROOT_BREADCRUMB)
+        browser.navigation.updateFolderStack(path)
+        browser.initialized = true
+        browser.state.load()
+        val showImages = services.preferences.galleryShowImagesFlow.first()
+        if (services.driveRepository.currentAccount == account &&
+            browser.navigation.folderStackFlow.value == path && backStack.lastOrNull() == Screen.Home &&
+            currentTab == MainTab.FILES
+        ) browser.gallery.open(path, showImages = showImages)
+    }
     SideEffect { workspaceModel.rememberNavigation(backStack.filterIsInstance<Screen>(), currentTab) }
 
     val topScreen = backStack.lastOrNull() as? Screen
@@ -910,7 +937,12 @@ fun PikoMainScaffold(
                                             onOpenCachedVideo = { fileId, fileName -> nav.playLocal(fileId, fileName, localPath = null) },
                                             account = if (sidebarWindow) ({ AccountSettings(onLogout, onOpenSpaceMap = { nav.openPage(Screen.SpaceMap()) }) }) else null,
                                             showAbout = sidebarWindow,
+                                            onOpenDriveFolders = { backStack.add(Screen.DriveFolderSettings) },
+                                            enableLaunchGallery = consumeColdGalleryLaunch != null,
                                         )
+                                    }
+                                    entry<Screen.DriveFolderSettings> {
+                                        DriveFolderSettingsScreen(account, onBack = nav::popBack)
                                     }
                                     entry<Screen.WebDav> { WebDavScreen(onBackClick = nav::popBack) }
                                     entry<Screen.PlayerCustomization> {

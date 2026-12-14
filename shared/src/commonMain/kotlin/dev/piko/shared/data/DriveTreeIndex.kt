@@ -60,6 +60,7 @@ internal class DriveTreeIndex(
     @kotlin.concurrent.Volatile
     private var closed = false
     val isPersistent: Boolean get() = disk != null
+    val galleryTimeline: GalleryTimelineStore? get() = disk?.galleryTimeline
     val isClosed: Boolean get() = if (disk != null) closed else withPikoLock(lock) { closed }
 
     fun close() = withPikoLock(lock) { closed = true; disk?.close() }

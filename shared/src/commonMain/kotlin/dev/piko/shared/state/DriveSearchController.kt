@@ -182,9 +182,9 @@ internal class DriveSearchController(
         val parent = ctx.driveRepo.resolveFolderPath(addressPathNames(parentText, current)).getOrNull()
             ?: return AddressCompletion(partial, parentFound = false, matches = emptyList())
         val bases = if (cut < 0 && current.size > 1) listOf(current, parent) else listOf(parent)
-        val matches = bases.flatMap { base ->
+        val matches = bases.filter { ctx.folderScope().allowsPath(it) }.flatMap { base ->
             val folders = ctx.driveRepo.subfolders(base.last().id).getOrNull().orEmpty()
-            rankByName(folders, partial).map { base + it }
+            rankByName(folders.filter { ctx.folderScope().allowsChild(it.id) }, partial).map { base + it }
         }.distinctBy { it.last().id }.take(ADDRESS_COMPLETION_LIMIT)
         return AddressCompletion(partial, parentFound = true, matches = matches)
     }

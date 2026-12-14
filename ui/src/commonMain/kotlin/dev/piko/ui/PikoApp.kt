@@ -45,6 +45,7 @@ fun PikoApp(
     modifier: Modifier = Modifier,
     provideTheme: Boolean = true,
     onLanguageChanged: (AppLanguage) -> Unit = {},
+    consumeColdGalleryLaunch: (() -> Boolean)? = null,
 ) {
     val appLanguage by services.preferences.appLanguageFlow.collectAsStateWithLifecycle(initialValue = PikoLocale.preference)
     // 必须在组合阶段同步应用语言偏好并切好平台资源环境，禁止延后到 LaunchedEffect，否则 stringResource 与 tr() 会在首轮重组时各读新旧两套语言
@@ -93,7 +94,10 @@ fun PikoApp(
                         // Crossfade 淡出阶段旧账号的 ViewModelStore 与仓储已切换，跳过旧账号分支的重组避免跨帧竞态崩溃。
                         // 退出登录后 currentClient 变空，根状态自动回到 Login
                         is AppState.Main -> if (state.account == account) {
-                            PikoMainScaffold(account = state.account, onLogout = {}, videoPlayer = videoPlayer)
+                            PikoMainScaffold(
+                                account = state.account, onLogout = {}, videoPlayer = videoPlayer,
+                                consumeColdGalleryLaunch = consumeColdGalleryLaunch,
+                            )
                         }
                     }
                 }

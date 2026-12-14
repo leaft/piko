@@ -80,6 +80,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.scrollBy
+import androidx.compose.ui.semantics.heading
+import dev.piko.ui.format.localizedLabel
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Instant
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
@@ -165,6 +171,7 @@ private data class GallerySlotItem(
     val absoluteTopPx: Int,
     val widthPx: Int,
     val heightPx: Int,
+    val dateHeading: String?,
 )
 
 /** Keep this state at the browsing entry, so opening and closing playback retains the band. */
@@ -222,6 +229,10 @@ internal fun GalleryCanvas(
     aspectRatio: (FileStat) -> Float? = ::galleryAspectRatio,
     locationLabel: (FileStat) -> String? = { null },
     onVisibleFilesChanged: (Set<String>) -> Unit = {},
+    dateGroups: Map<String, Long>? = null,
+    indexedDays: Map<String, String> = emptyMap(),
+    indexedDayZone: String? = null,
+    onUserScroll: () -> Unit = {},
 ) {
     val widthClass = currentWidthClass()
     val columns = galleryTileColumns(tileSize, widthClass)
@@ -259,7 +270,8 @@ internal fun GalleryCanvas(
         }
     }
     fun recordDecodedRatio(file: FileStat, ratio: Float) = onRecordAspectRatio(file, ratio)
-    val descriptors by remember(coverFiles, aspectRatio) {
+    val zone = TimeZone.currentSystemDefault()
+    val descriptors by remember(coverFiles, aspectRatio, dateGroups, indexedDays, indexedDayZone, zone) {
         derivedStateOf {
             coverFiles.distinctBy { it.id }.map { file ->
                 val knownRatio = aspectRatio(file)
@@ -268,7 +280,11 @@ internal fun GalleryCanvas(
                 } else {
                     learnedShapes[file.id] ?: GalleryShape.nearest(null)
                 }
-                GalleryLayoutItem(file.id, shape)
+                val day = dateGroups?.let { dates ->
+                    indexedDays[file.id]?.takeIf { indexedDayZone == zone.id }
+                        ?: dates[file.id]?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(zone).date.toString() }.orEmpty()
+                }
+                GalleryLayoutItem(file.id, shape, day)
             }
         }
     }
@@ -287,9 +303,10 @@ internal fun GalleryCanvas(
     val extraFooterPx = with(density) {
         (extraFooterDp * density.fontScale.coerceAtLeast(1f)).toPx().toDouble()
     }
+    val headingHeight = with(density) { (32.dp * fontScale.coerceAtLeast(1f)).toPx().toDouble() }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     // 以绝对列坐标与稳定像素宽高构建当前视口槽位表：同批卡片内滚动时结构相等，0 重组、0 重测，仅 placement 阶段偏移
-    val visibleSlots by remember(state, columns, maxTileWidthPx, gapPx, insetPx, extraFooterPx) {
+    val visibleSlots by remember(state, columns, maxTileWidthPx, gapPx, insetPx, extraFooterPx, headingHeight) {
         derivedStateOf {
             state.revision
             val width = viewportSize.width
@@ -306,6 +323,7 @@ internal fun GalleryCanvas(
                     height.toDouble(),
                     gapPx,
                     extraTileHeight = extraFooterPx,
+                    headingHeight = headingHeight,
                 )
                 val scrollOffset = state.layout.scrollOffset
                 placements.map { placement ->
@@ -316,6 +334,7 @@ internal fun GalleryCanvas(
                         absoluteTopPx = (placement.top + scrollOffset).roundToInt(),
                         widthPx = placement.width.roundToInt().coerceAtLeast(1),
                         heightPx = placement.height.roundToInt().coerceAtLeast(1),
+                        dateHeading = placement.dateHeading,
                     )
                 }
             }
@@ -423,7 +442,13 @@ internal fun GalleryCanvas(
             }
         }
     }
-    val scroll = rememberScrollableState(state::scrollBy)
+    val onScroll by rememberUpdatedState(onUserScroll)
+    fun scrollBy(delta: Float): Float {
+        val consumed = state.scrollBy(delta)
+        if (consumed != 0f) onScroll()
+        return consumed
+    }
+    val scroll = rememberScrollableState(::scrollBy)
     var menuTarget by remember { mutableStateOf<Pair<String, IntOffset>?>(null) }
     val onOpenContextMenu: (String, IntOffset) -> Unit = remember {
         { fileId, offset -> menuTarget = fileId to offset }
@@ -435,7 +460,16 @@ internal fun GalleryCanvas(
                 visibleSlots.forEach { slot ->
                     key(slot.key) {
                         val file = slot.fileId?.let(byId::get)
-                        if (file == null) {
+                        val dateHeading = slot.dateHeading
+                        if (dateHeading != null) {
+                            Box(Modifier.fillMaxSize().semantics { heading() }, contentAlignment = Alignment.CenterStart) {
+                                Text(
+                                    if (dateHeading.isEmpty()) tr("日期未知", "Unknown date", "日付不明", "날짜 미상", "日期未知")
+                                    else LocalDate.parse(dateHeading).localizedLabel(includeYear = true),
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                            }
+                        } else if (file == null) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Icon(
                                     PikoBrandIcons.Glyph,
@@ -476,13 +510,13 @@ internal fun GalleryCanvas(
                         Key.PageDown -> -state.layout.viewportHeight.toFloat() * 0.9f
                         else -> return@onKeyEvent false
                     }
-                    state.scrollBy(delta)
+                    scrollBy(delta)
                     true
                 }
                 .focusable()
                 .semantics {
                     collectionInfo = CollectionInfo(rowCount = -1, columnCount = columns)
-                    scrollBy { _, y -> state.scrollBy(-y); true }
+                    scrollBy { _, y -> scrollBy(-y); true }
                 },
         ) { measurables, constraints ->
             val slots = visibleSlots

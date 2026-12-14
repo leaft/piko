@@ -36,6 +36,22 @@ class GalleryCanvasLayoutTest {
     }
 
     @Test
+    fun `dates span the columns and appending the same date does not add a heading`() {
+        val layout = GalleryCanvasLayout()
+        val first = GalleryLayoutItem("first", GalleryShape.Portrait, "2026-12-14")
+        val second = GalleryLayoutItem("second", GalleryShape.Square, "2026-12-13")
+        val third = GalleryLayoutItem("third", GalleryShape.Landscape, "2026-12-13")
+        val initial = layout.frame(listOf(first, second), 2, 400.0, 1000.0, 6.0, headingHeight = 32.0)
+        val frame = layout.frame(listOf(first, second, third), 2, 400.0, 1000.0, 6.0, headingHeight = 32.0)
+        val headings = frame.filter { it.dateHeading != null }
+        assertEquals(listOf("2026-12-14", "2026-12-13"), headings.map { it.dateHeading })
+        assertTrue(headings.all { it.width == 400.0 && it.left == 0.0 })
+        val firstCard = frame.single { it.fileId == "first" }
+        assertTrue(headings[1].top >= firstCard.top + firstCard.height)
+        assertEquals(initial.single { it.fileId == "second" }, frame.single { it.fileId == "second" })
+    }
+
+    @Test
     fun `near max hash plus large row does not overflow ratio index`() {
         val row = 10_000
         // Construct an ID whose seeded fold is exactly Int.MAX_VALUE in column zero.
@@ -146,6 +162,25 @@ class GalleryCanvasLayoutTest {
         assertSameGeometry(before, frame(layout, updated))
         layout.scrollBy(-150.0)
         assertSameGeometry(origin, frame(layout, updated))
+    }
+
+    @Test
+    fun `removing a card before the viewport preserves the current anchor`() {
+        val layout = GalleryCanvasLayout()
+        val pool = items(160).mapIndexed { index, item -> item.copy(day = if (index < 30) "2026-12-14" else "2026-12-13") }
+        fun dateFrame(values: List<GalleryLayoutItem>) = layout.frame(values, 4, 700.0, 500.0, 6.0, headingHeight = 32.0)
+        dateFrame(pool)
+        layout.scrollBy(1200.0)
+        dateFrame(pool)
+        val anchor = assertNotNull(layout.anchor())
+        val removed = pool[20].id
+        val changed = pool.filterNot { it.id == removed }
+        val placement = dateFrame(changed).single { it.fileId == anchor.fileId }
+        assertEquals(anchor.fraction, -placement.top / placement.height, 0.0001)
+
+        val afterAnchorDelete = dateFrame(changed.filterNot { it.id == anchor.fileId })
+        assertTrue(afterAnchorDelete.none { it.fileId == anchor.fileId })
+        assertTrue(assertNotNull(layout.anchor()).fileId != pool.first().id)
     }
 
     @Test

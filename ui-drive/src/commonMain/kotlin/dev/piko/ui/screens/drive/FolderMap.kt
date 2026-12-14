@@ -173,6 +173,7 @@ internal class FolderMapState(
     private val scope: CoroutineScope,
     private val saveOpen: suspend (Boolean) -> Unit,
     private val savePinned: suspend (Boolean) -> Unit,
+    val showsFolder: (String) -> Boolean = { true },
 ) {
     val levels = mutableStateMapOf<String, FolderMapLevel>()
     private val requests = mutableMapOf<String, Any>()
@@ -472,11 +473,12 @@ private fun filtered(
                 return if (chain.isEmpty()) null else root + chain
             }
             for (folder in allFolders) {
-                if (!folder.isFolder || folder.trashed || folder.id in seenIds) continue
+                if (!folder.isFolder || folder.trashed || folder.id in seenIds || !state.showsFolder(folder.id)) continue
                 val crumb = PikoPathBreadcrumb(folder.id, folder.name)
                 if (crumb.localizedName.contains(query, ignoreCase = true) || crumb.name.contains(query, ignoreCase = true)) {
                     seenIds += folder.id
                     val stack = buildStack(folder) ?: (root + crumb)
+                    if (stack.any { !state.showsFolder(it.id) }) continue
                     out += MapRow("node:${crumb.id}", stack, 0, node = FolderMapNode(crumb, isArchive = false))
                 }
             }

@@ -187,6 +187,7 @@ internal class DriveRuntimeContext(
     val state: DriveScreenState,
     val driveRepo: PikoDriveRepository,
     val gallery: GallerySession,
+    val browseOptions: dev.piko.shared.state.DriveBrowseOptions?,
     val navigation: DriveNavigation,
     val workspace: FileWorkspace,
     val desktopWorkspace: DriveWorkspace?,
@@ -468,8 +469,8 @@ fun DriveScreen(
         }
     }
 
-    val folderMap = remember(state) {
-        FolderMapState(state::folderMapLevel, scope, sessionManager::setFolderMapOpen, sessionManager::setFolderMapPinned)
+    val folderMap = remember(state, state.effectiveFolderScope) {
+        FolderMapState(state::folderMapLevel, scope, sessionManager::setFolderMapOpen, sessionManager::setFolderMapPinned, state::showsFolder)
     }
     LaunchedEffect(folderMap) {
         folderMap.restore(open = sessionManager.folderMapOpenFlow.first(), pinned = sessionManager.folderMapPinnedFlow.first())
@@ -512,6 +513,7 @@ fun DriveScreen(
         state = state,
         driveRepo = driveRepo,
         gallery = gallery,
+        browseOptions = browserSession?.browseOptions,
         navigation = navigation,
         workspace = workspace,
         desktopWorkspace = desktopWorkspace,

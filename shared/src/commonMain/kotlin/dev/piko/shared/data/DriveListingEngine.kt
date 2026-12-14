@@ -13,6 +13,8 @@ import dev.piko.shared.space.SpacePreviewBlock
 import dev.piko.shared.util.withPikoLock
 import io.github.nihildigit.pikpak.FileStat
 import io.github.nihildigit.pikpak.PikPakClient
+import io.github.nihildigit.pikpak.FileFilter
+import io.github.nihildigit.pikpak.FileKind
 import io.github.nihildigit.pikpak.listFiles
 import io.github.nihildigit.pikpak.listFilesPaged
 import kotlin.jvm.JvmMultifileClass
@@ -620,6 +622,21 @@ internal class DriveListingEngine(
             sortFiles(page.files, sortOrder, parentId) to page.nextPageToken
         }
     }
+
+    suspend fun listFolderPage(account: String, parentId: String, token: String): Result<Pair<List<PikoPathBreadcrumb>, String>> =
+        withContext(Dispatchers.Default) {
+            runSuspendCatching {
+                val client = ctx.requireClient()
+                if (client.account != account) throw CancellationException("Account changed")
+                val page = client.listFilesPaged(parentId, 100, token, mapOf(FileFilter.kind(FileKind.FOLDER)))
+                if (ctx.clientManager.currentClient.value !== client) throw CancellationException("Account changed")
+                page.files.asSequence()
+                    .filter { it.isFolder && !it.trashed && isDriveFolderId(it.id) && !isPikoInternalFolder(it, parentId) }
+                    .sortedWith(compareBy(NaturalOrder, FileStat::name).thenBy(FileStat::id))
+                    .map { PikoPathBreadcrumb(it.id, it.name) }
+                    .toList() to page.nextPageToken
+            }
+        }
 
     suspend fun listAllFiles(
         parentId: String = "",

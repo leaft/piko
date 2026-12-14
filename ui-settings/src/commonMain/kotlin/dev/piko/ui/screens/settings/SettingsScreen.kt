@@ -130,6 +130,8 @@ fun SettingsScreen(
     account: (@Composable ColumnScope.() -> Unit)? = null,
     /** 关于一类（[AboutSection]）。与账号同理：移动端它在「我的」页，这里不放。 */
     showAbout: Boolean = false,
+    onOpenDriveFolders: (() -> Unit)? = null,
+    enableLaunchGallery: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -315,6 +317,8 @@ fun SettingsScreen(
                     )
                     BrowseSettingsSection(
                         searchQuery = searchQuery,
+                        onOpenDriveFolders = onOpenDriveFolders,
+                        enableLaunchGallery = enableLaunchGallery,
                         firstSection = firstVisibleSection,
                         onSectionPositioned = onSectionPositioned,
                     )

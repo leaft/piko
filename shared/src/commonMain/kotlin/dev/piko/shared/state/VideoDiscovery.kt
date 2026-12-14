@@ -73,6 +73,8 @@ class VideoDiscovery internal constructor(
     private var readFolder: suspend (String) -> Result<List<FileStat>>,
     private val random: Random = Random,
     private var shouldEnqueueFolder: (FileStat) -> Boolean = { true },
+    private val folderAllowed: (FileStat) -> Boolean = { true },
+    private val canReadFolder: (String) -> Boolean = { true },
 ) {
     constructor(
         driveRepo: PikoDriveRepository,
@@ -80,11 +82,15 @@ class VideoDiscovery internal constructor(
         rootId: String,
         random: Random = Random,
         includeImages: Boolean = false,
+        folderAllowed: (FileStat) -> Boolean = { true },
+        canReadFolder: (String) -> Boolean = { true },
     ) : this(
         rootId = rootId,
         readFolder = driveRepo.browsableReader(account) ?: { throw CancellationException("Account changed") },
         random = random,
         shouldEnqueueFolder = { folder -> shouldEnqueueSubfolder(driveRepo, folder, includeImages) },
+        folderAllowed = folderAllowed,
+        canReadFolder = canReadFolder,
     )
 
     private val level = ArrayDeque<String>().apply { add(rootId) }
@@ -97,12 +103,24 @@ class VideoDiscovery internal constructor(
     val failedFolders: Map<String, Throwable> get() = failures.toMap()
     val isComplete: Boolean get() = !hasPending && failures.isEmpty()
 
+    private fun advanceLevel() {
+        while (true) {
+            if (level.isEmpty()) {
+                if (nextLevel.isEmpty()) return
+                level.addAll(nextLevel.shuffled(random))
+                nextLevel.clear()
+            }
+            val id = level.first()
+            if (canReadFolder(id)) return
+            level.removeFirst()
+            enqueued.remove(id)
+            failures.remove(id)
+        }
+    }
+
     suspend fun next(): VideoFolderBatch? {
         currentCoroutineContext().ensureActive()
-        if (level.isEmpty()) {
-            level.addAll(nextLevel.shuffled(random))
-            nextLevel.clear()
-        }
+        advanceLevel()
         val id = level.firstOrNull() ?: return null
         val batch = readBatch(id)
         level.removeFirst()
@@ -116,16 +134,15 @@ class VideoDiscovery internal constructor(
     suspend fun nextBatch(maxFolders: Int, concurrency: Int = 8): List<VideoFolderBatch> {
         if (maxFolders <= 0) return emptyList()
         currentCoroutineContext().ensureActive()
-        if (level.isEmpty()) {
-            level.addAll(nextLevel.shuffled(random))
-            nextLevel.clear()
-        }
+        advanceLevel()
         val takeCount = minOf(maxFolders, concurrency.coerceAtLeast(1), level.size)
         if (takeCount == 0) return emptyList()
         if (takeCount == 1) return listOfNotNull(next())
         val targets = (0 until takeCount).map { level.elementAt(it) }
+        val allowed = targets.filter(canReadFolder)
+        val skipped = targets.toSet() - allowed.toSet()
         val fetched = coroutineScope {
-            targets.map { id ->
+            allowed.map { id ->
                 async {
                     currentCoroutineContext().ensureActive()
                     val result = withApiPriority(ApiRequestPriority.BACKGROUND) { readFolder(id) }
@@ -141,12 +158,14 @@ class VideoDiscovery internal constructor(
             }.awaitAll()
         }
         repeat(takeCount) { level.removeFirst() }
+        enqueued.removeAll(skipped)
+        failures.keys.removeAll(skipped)
         return fetched.map { (id, batch) ->
             if (batch.failure != null) {
                 failures[id] = batch.failure
             } else {
                 failures.remove(id)
-                batch.files.filter { it.isFolder && !it.trashed && shouldEnqueueFolder(it) }.forEach { folder ->
+                batch.files.filter { it.isFolder && !it.trashed && folderAllowed(it) && shouldEnqueueFolder(it) }.forEach { folder ->
                     if (enqueued.add(folder.id)) nextLevel += folder.id
                 }
             }
@@ -155,7 +174,8 @@ class VideoDiscovery internal constructor(
     }
 
     /** 重列不改变已探索位置；新出现的子目录接在仍未探索的下一层。 */
-    suspend fun refreshFolder(folderId: String): VideoFolderBatch = readBatch(folderId)
+    suspend fun refreshFolder(folderId: String): VideoFolderBatch =
+        if (canReadFolder(folderId)) readBatch(folderId) else VideoFolderBatch(folderId)
 
     /** 调用方先结束旧请求；同账号重新登录可换 reader，仍保留探索位置。 */
     internal fun rebind(driveRepo: PikoDriveRepository, account: String, includeImages: Boolean = false) {
@@ -175,7 +195,7 @@ class VideoDiscovery internal constructor(
         val batch = analyzeVideoFolder(id, result.getOrThrow())
         currentCoroutineContext().ensureActive()
         failures.remove(id)
-        batch.files.filter { it.isFolder && !it.trashed && shouldEnqueueFolder(it) }.forEach { folder ->
+        batch.files.filter { it.isFolder && !it.trashed && folderAllowed(it) && shouldEnqueueFolder(it) }.forEach { folder ->
             if (enqueued.add(folder.id)) nextLevel += folder.id
         }
         return batch
@@ -189,8 +209,9 @@ class VideoDiscovery internal constructor(
     }
 
     fun retryFailed() {
+        forgetFolders(failures.keys.filterNot(canReadFolder).toSet())
         val waiting = level.toSet() + nextLevel
-        failures.keys.filter { it !in waiting }.forEach(level::addLast)
+        failures.keys.filter { it !in waiting && canReadFolder(it) }.forEach(level::addLast)
     }
 
     private companion object {

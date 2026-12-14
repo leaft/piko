@@ -314,17 +314,18 @@ internal class DriveVaultAndMountOverlay(
         return listBrowsable(parentId, sortOrder, asked, ctx.vaultAccessor(), strictVaultRead = strictVaultRead)
     }
 
-    fun browsableReader(expectedAccount: String): (suspend (String) -> Result<List<FileStat>>)? {
+    fun browsableReader(expectedAccount: String, strictVaultRead: Boolean = false): (suspend (String) -> Result<List<FileStat>>)? {
         val asked = ctx.clientManager.currentClient.value?.takeIf { it.account == expectedAccount } ?: return null
         val store = vaultForClient(asked)
         if (ctx.clientManager.currentClient.value !== asked) return null
-        return browsableReaderForClient(asked, store, requireActiveClient = true)
+        return browsableReaderForClient(asked, store, requireActiveClient = true, strictVaultRead = strictVaultRead)
     }
 
     fun browsableReaderForClient(
         asked: PikPakClient,
         store: VaultStore,
         requireActiveClient: Boolean = false,
+        strictVaultRead: Boolean = false,
     ): suspend (String) -> Result<List<FileStat>> = reader@{ folderId ->
         if (ctx.clientManager.currentClient.value !== asked && requireActiveClient) {
             throw kotlinx.coroutines.CancellationException("Account changed")
@@ -379,7 +380,7 @@ internal class DriveVaultAndMountOverlay(
                     return@reader Result.success(withVaulted(folderId, real, entries, PikoFileSortOrder.TIME_DESC))
                 }
             }
-            return@reader listBrowsable(folderId, PikoFileSortOrder.TIME_DESC, asked, store)
+            return@reader listBrowsable(folderId, PikoFileSortOrder.TIME_DESC, asked, store, strictVaultRead = strictVaultRead)
         }
         if (requireActiveClient) throw kotlinx.coroutines.CancellationException("Account changed")
         withContext(Dispatchers.Default) {

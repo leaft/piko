@@ -44,6 +44,7 @@ internal class DriveScreenContext(
     val activeFolder: () -> PikoPathBreadcrumb,
     val activeFolderId: () -> String,
     val activeFolderStack: () -> List<PikoPathBreadcrumb>,
+    val folderScope: () -> dev.piko.shared.data.DriveFolderScope,
     val libraryView: () -> DriveLibrary?,
     val usesFolderStructure: () -> Boolean,
     val archiveView: () -> ArchiveLocation?,

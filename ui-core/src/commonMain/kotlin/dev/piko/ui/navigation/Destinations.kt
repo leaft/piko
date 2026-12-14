@@ -35,6 +35,9 @@ sealed interface Screen : NavKey {
     data object DriveAppearanceCustomization : Screen
 
     @Serializable
+    data object DriveFolderSettings : Screen
+
+    @Serializable
     data object MyShares : Screen
 
     @Serializable

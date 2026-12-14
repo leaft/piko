@@ -39,7 +39,7 @@ fun formatPlaybackSpeed(speed: Float): String {
     return sign + (hundredths / 100).toString() + if (fraction.isEmpty()) "" else ".$fraction"
 }
 
-private fun LocalDate.localizedLabel(includeYear: Boolean): String {
+fun LocalDate.localizedLabel(includeYear: Boolean): String {
     val m = month.number
     val y = year.toString().padStart(4, '0')
     val englishMonth = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")[m - 1]

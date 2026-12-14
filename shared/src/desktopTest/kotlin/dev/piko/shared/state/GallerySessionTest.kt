@@ -1,5 +1,8 @@
 package dev.piko.shared.state
 
+import dev.piko.shared.data.DesktopPikoTreeDatabaseFactory
+import dev.piko.shared.data.DriveFolderScope
+import dev.piko.shared.data.GalleryOrder
 import dev.piko.shared.data.PikoClientProvider
 import dev.piko.shared.data.PikoDriveRepository
 import dev.piko.shared.data.PikoPathBreadcrumb
@@ -13,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -229,6 +233,168 @@ class GallerySessionTest {
         awaitUntil("刷新后恢复首载子树发现") { !session.loading && session.files.singleOrNull()?.id == video.id }
         assertTrue(session.isComplete)
         session.dispose()
+    }
+
+    @Test fun settingsListReadsOnlyOnePageOfImmediateFolders() = smoke { _ ->
+        val server = FakePikPakServer()
+        server.addFolder(".piko")
+        val wanted = (1..104).map { server.addFolder("Folder $it").id }.toSet()
+        server.addFolder("nested", wanted.first())
+        repeat(120) { server.addFile("photo-$it.jpg") }
+        val repository = PikoDriveRepository(server.provider())
+        val account = requireNotNull(repository.currentAccount)
+        val (first, token) = repository.listFolderPage(account, "", "").getOrThrow()
+        assertEquals(99, first.size)
+        assertTrue(token.isNotEmpty())
+        assertEquals(1, server.count("GET /drive/v1/files"))
+        val (second, next) = repository.listFolderPage(account, "", token).getOrThrow()
+        assertEquals("", next)
+        assertEquals(wanted, (first + second).map { it.id }.toSet())
+        assertEquals(2, server.count("GET /drive/v1/files"))
+    }
+
+    @Test fun timeOrderIncludesDeepMediaAndSkipsExcludedBranches() = smoke { scope ->
+        val server = FakePikPakServer()
+        val excluded = server.addFolder("excluded")
+        val included = server.addFolder("included")
+        val nested = server.addFolder("nested", included.id)
+        val older = server.addFile("older.jpg", hash = "A", params = mapOf("piko_original_created_at" to "100"))
+        val newer = server.addFile("newer.jpg", nested.id, hash = "B", params = mapOf("piko_original_created_at" to "200"))
+        server.addFile("hidden.jpg", excluded.id, hash = "C", params = mapOf("piko_original_created_at" to "300"))
+        val session = GallerySession(PikoDriveRepository(server.provider()), scope)
+        val range = dev.piko.shared.data.DriveFolderScope(setOf(excluded.id), cloudOnly = true)
+        session.updateBrowseOptions(range, dev.piko.shared.data.GalleryOrder.NEWEST)
+        session.open(listOf(PikoDriveRepository.ROOT_BREADCRUMB))
+        awaitUntil("日期顺序加载完成") { !session.loading && session.showingTimeOrder }
+        assertEquals(listOf(newer.id, older.id), session.files.map { it.id })
+        assertEquals(3, server.count("GET /drive/v1/files"))
+        session.dispose()
+    }
+
+    @Test fun timelineReopensFromSqliteAndReusesFoldersAcrossScopes() = smoke { scope ->
+        val dir = createTempDirectory("gallery-timeline").toFile()
+        val factory = DesktopPikoTreeDatabaseFactory(dir)
+        val server = FakePikPakServer()
+        val included = server.addFolder("included")
+        val nested = server.addFolder("nested", included.id)
+        val excluded = server.addFolder("excluded")
+        val hidden = server.addVideo("hidden.mkv", excluded.id)
+        val photos = (1..105).map { index ->
+            server.addFile("photo-$index.jpg", nested.id, hash = "photo-$index",
+                params = mapOf("piko_original_created_at" to (index * 86_400_000L).toString()))
+        }
+        val path = listOf(PikoDriveRepository.ROOT_BREADCRUMB)
+        val range = DriveFolderScope(excludedIds = setOf(excluded.id))
+        suspend fun useRepository(client: PikPakClient = server.client(), block: suspend (GallerySession) -> Unit) {
+            val provider = object : PikoClientProvider {
+                override val currentClient = MutableStateFlow<PikPakClient?>(client)
+            }
+            val repo = PikoDriveRepository(provider, treeDatabaseFactory = factory)
+            val index = repo.driveTreeIndex
+            val session = GallerySession(repo, scope)
+            try {
+                block(session)
+            } finally {
+                session.dispose()
+                provider.currentClient.value = null
+                awaitUntil("前一账号数据库关闭") { index.isClosed }
+            }
+        }
+        suspend fun readRemaining(session: GallerySession) {
+            while (session.hasMore) {
+                session.requestMore()
+                awaitUntil("本地时间索引继续翻页") { !session.loading }
+                assertTrue(session.failedFolders.isEmpty(), session.failedFolders.values.toString())
+            }
+        }
+
+        try {
+            useRepository { session ->
+                session.updateBrowseOptions(range, GalleryOrder.NEWEST)
+                session.open(path)
+                awaitUntil("未滚动也自动建好整个范围") { !session.loading && session.showingTimeOrder }
+                assertEquals(48, session.files.size)
+                assertEquals(3, server.count("GET /drive/v1/files"))
+            }
+            useRepository { session ->
+                session.updateBrowseOptions(range, GalleryOrder.NEWEST)
+                session.open(path)
+                awaitUntil("重开即读 SQLite 首批") { !session.loading && session.showingTimeOrder }
+                readRemaining(session)
+                assertEquals(photos.asReversed().map { it.id }, session.files.map { it.id })
+                assertEquals(105, session.mediaDays.values.toSet().size)
+                assertEquals(3, server.count("GET /drive/v1/files"))
+
+                session.updateBrowseOptions(DriveFolderScope(), GalleryOrder.OLDEST)
+                awaitUntil("全部文件夹建立排序") { !session.loading && session.showingTimeOrder }
+                readRemaining(session)
+                assertEquals(photos.map { it.id }, session.files.map { it.id }.filter { it != hidden.id })
+                assertTrue(session.files.any { it.id == hidden.id })
+                assertEquals(4, server.count("GET /drive/v1/files"), "只补扫先前排除的分支")
+
+                session.updateBrowseOptions(range, GalleryOrder.OLDEST)
+                awaitUntil("切回原范围") { !session.loading && session.showingTimeOrder }
+                readRemaining(session)
+                assertEquals(photos.map { it.id }, session.files.map { it.id })
+                assertEquals(4, server.count("GET /drive/v1/files"))
+            }
+            val otherServer = FakePikPakServer()
+            val otherPhoto = otherServer.addFile("other-account.jpg", hash = "other")
+            useRepository(otherServer.client(account = "gallery-other@piko.dev")) { session ->
+                session.updateBrowseOptions(range, GalleryOrder.NEWEST)
+                session.open(path)
+                awaitUntil("另一账号独立建立索引") { !session.loading && session.showingTimeOrder }
+                assertEquals(listOf(otherPhoto.name), session.files.map { it.name })
+                assertEquals(1, otherServer.count("GET /drive/v1/files"))
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun trashUpdatesTheTimelineAndPromotesACopyWithoutResettingTheView() = smoke { scope ->
+        val dir = createTempDirectory("gallery-trash").toFile()
+        val server = FakePikPakServer()
+        val child = server.addFolder("child")
+        val original = server.addFile("original.jpg", hash = "same", params = mapOf("piko_original_created_at" to "9504000000"))
+        val copy = server.addFile("copy.jpg", child.id, hash = "same", params = mapOf("piko_original_created_at" to "9504000000"))
+        val others = (1..105).map { index ->
+            server.addFile("photo-$index.jpg", child.id, hash = "photo-$index",
+                params = mapOf("piko_original_created_at" to (index * 86_400_000L).toString()))
+        }
+        val provider = object : PikoClientProvider {
+            override val currentClient = MutableStateFlow<PikPakClient?>(server.client())
+        }
+        val repo = PikoDriveRepository(provider, treeDatabaseFactory = DesktopPikoTreeDatabaseFactory(dir))
+        val index = repo.driveTreeIndex
+        val session = GallerySession(repo, scope)
+        val writes = FileWriteSession(repo, scope)
+        try {
+            session.updateBrowseOptions(DriveFolderScope(), GalleryOrder.NEWEST)
+            session.open(listOf(PikoDriveRepository.ROOT_BREADCRUMB))
+            awaitUntil("持久时间线首批") { !session.loading && session.showingTimeOrder }
+            assertEquals(original.id, session.files.first().id)
+            session.requestMore()
+            awaitUntil("已加载两页") { !session.loading && session.files.size == 96 }
+            session.markScrolled()
+            val layout = session.layoutRevision
+            val before = session.files.map { it.id }
+            val requests = server.count("GET /drive/v1/files")
+            val removal = requireNotNull(writes.submit(FileWriteCommand.Trash(listOf(original.id))))
+            writes.awaitResult(removal)
+            awaitUntil("回收站确认后提升剩余副本") { !session.loading && session.files.firstOrNull()?.id == copy.id }
+            assertEquals(layout, session.layoutRevision)
+            assertEquals(before.drop(1), session.files.map { it.id }.drop(1))
+            assertEquals(requests, server.count("GET /drive/v1/files"))
+            session.requestMore()
+            awaitUntil("删除后仍能读到最后一页") { !session.loading && session.isComplete }
+            assertEquals(listOf(copy.id) + others.asReversed().map { it.id }, session.files.map { it.id })
+        } finally {
+            session.dispose()
+            provider.currentClient.value = null
+            awaitUntil("测试数据库关闭") { index.isClosed }
+            dir.deleteRecursively()
+        }
     }
 
     @Test fun selectedVideosRemainFixedWithoutTraversingFolders() = smoke { scope ->

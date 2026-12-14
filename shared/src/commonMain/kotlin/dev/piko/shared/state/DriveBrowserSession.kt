@@ -4,6 +4,9 @@ import dev.piko.data.auth.PikoUserPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
+import dev.piko.shared.data.DriveFolderScope
+import dev.piko.shared.data.GalleryOrder
 import dev.piko.shared.data.DriveLibrary
 import dev.piko.shared.presentation.DriveNavigation
 import dev.piko.shared.presentation.LibraryNavigation
@@ -37,6 +40,7 @@ class DriveBrowserSession(
     receiving: dev.piko.shared.presentation.ReceivingActivity? = null,
     instantSession: InstantSession? = null,
     addLinkOwnerTabId: () -> Long? = { null },
+    val browseOptions: DriveBrowseOptions? = null,
 ) {
     val duplicateReport = dev.piko.shared.presentation.DuplicateReportViewModel()
     private val account = repository.currentAccount
@@ -47,7 +51,7 @@ class DriveBrowserSession(
         library != null -> LibraryNavigation(repository, library, scope)
         else -> requireNotNull(fileNavigation) { "文件页需要由工作区提供导航上下文" }
     }
-    val gallery = GallerySession(repository, scope)
+    val gallery = GallerySession(repository, scope, browseOptions?.folderScope?.copy(cloudOnly = true) ?: DriveFolderScope())
     var initialized by mutableStateOf(false)
     val state = DriveScreenState(
         repository, preferences, scope,
@@ -66,9 +70,17 @@ class DriveBrowserSession(
         instantSession = instantSession,
         addLinkOwnerTabId = addLinkOwnerTabId,
         supplementalFiles = { gallery.files },
+        folderScope = { browseOptions?.folderScope ?: DriveFolderScope() },
     )
 
     init {
+        if (browseOptions != null) {
+            scope.launch {
+                snapshotFlow { browseOptions.folderScope to (browseOptions.settings?.order ?: GalleryOrder.SPREAD) }.collect { (folders, order) ->
+                    gallery.updateBrowseOptions(folders.copy(cloudOnly = true), order)
+                }
+            }
+        }
         job.invokeOnCompletion {
             (navigation as? LibraryNavigation)?.close()
             (navigation as? TabNavigation)?.close()

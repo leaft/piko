@@ -147,7 +147,7 @@ internal class SqliteTreeStore(
                 PikoLog.i(TAG, "Initializing fresh SQLite tree store (acct=$acctSlot)")
             }
             db.transaction {
-                for (table in listOf("tree_nodes", "tree_staging_nodes", "tree_content", "tree_instances", "tree_coverage", "tree_vault", "tree_deleted", "tree_delta", "tree_aggregate", "tree_sources", "tree_subtree", "tree_restores", "tree_overrides", "tree_vault_revision", "tree_vault_state", "tree_direct_usage", "tree_legacy_sources", "tree_legacy_refs", "tree_legacy_instances", "tree_legacy_content")) db.execute("DROP TABLE IF EXISTS $table")
+                for (table in listOf("tree_nodes", "tree_staging_nodes", "tree_content", "tree_instances", "tree_coverage", "tree_vault", "tree_deleted", "tree_delta", "tree_aggregate", "tree_sources", "tree_subtree", "tree_restores", "tree_overrides", "tree_vault_revision", "tree_vault_state", "tree_direct_usage", "tree_legacy_sources", "tree_legacy_refs", "tree_legacy_instances", "tree_legacy_content") + GalleryTimelineStore.tables) db.execute("DROP TABLE IF EXISTS $table")
                 db.execute("DELETE FROM tree_meta")
                 db.execute("INSERT OR REPLACE INTO tree_meta VALUES ('owner_account', ?)", listOf(ownerAccount))
                 meta("schema_version", "1")
@@ -339,6 +339,8 @@ internal class SqliteTreeStore(
         return affected
     }
 
+    val galleryTimeline = GalleryTimelineStore(db)
+
     fun close() {
         if (!closed) {
             closed = true
@@ -359,6 +361,7 @@ internal class SqliteTreeStore(
             db.transaction {
                 sequence++
                 block()
+                if (touchedFolders.isNotEmpty()) galleryTimeline.invalidate(touchedFolders)
                 val fullReplacement = rebuildAll
                 val needsAggregateRebuild = fullReplacement || touchedFolders.isNotEmpty() || cachedSubtreeStats == null
                 if (needsAggregateRebuild) {
@@ -390,6 +393,7 @@ internal class SqliteTreeStore(
         }
     }
     fun clear() = mutate {
+        galleryTimeline.invalidate(null)
         for (table in listOf("tree_nodes", "tree_staging_nodes", "tree_content", "tree_instances", "tree_coverage", "tree_vault", "tree_deleted", "tree_aggregate", "tree_subtree", "tree_restores", "tree_overrides", "tree_vault_revision", "tree_vault_state", "tree_direct_usage")) db.execute("DELETE FROM $table")
         meta("complete", "false"); meta("usage", null); meta("synced", null); meta("sync_cursor", null); meta("sync_cursor_version", null)
         clearCandidateCheckpointMeta()
@@ -1234,6 +1238,7 @@ internal class SqliteTreeStore(
         mutate {
             if (value.originalCreatedAtMillis == null) db.execute("DELETE FROM tree_instances WHERE id=?", listOf(id))
             else db.execute("INSERT OR REPLACE INTO tree_instances VALUES (?,?)", listOf(id, value.originalCreatedAtMillis))
+            file(id)?.parentId?.let { galleryTimeline.invalidate(setOf(it)) }
         }
     }
     private fun coverage(id: String, dirty: Boolean) {
@@ -1302,6 +1307,7 @@ internal class SqliteTreeStore(
         for ((folder, previous) in manifestParents) if (previous != winner(folder)?.id) clearVault(folder)
     }
     fun change(change: DriveChange) = mutate {
+        if (change !is DriveChange.Starred) galleryTimeline.invalidate(change.folders)
         when (change) {
             is DriveChange.Renamed -> {
                 if (candidates.isNotEmpty()) {
@@ -1310,6 +1316,7 @@ internal class SqliteTreeStore(
                 }
                 file(change.id)?.let { current ->
                     if (current.name != change.name) {
+                        galleryTimeline.invalidate(setOf(current.parentId))
                         val renamed = clean(current.copy(name = change.name))
                         val oldExcluded = VaultStore.looksLikeManifest(current) || VaultStore.isRecoveryFile(current)
                         val newExcluded = VaultStore.looksLikeManifest(renamed) || VaultStore.isRecoveryFile(renamed)
@@ -1369,6 +1376,7 @@ internal class SqliteTreeStore(
                     if (change.starred) listOf(FileTag(id = "STAR", name = "STAR")) else emptyList()
                 val updated = clean(f.copy(starred = change.starred, tags = nextTags))
                 if (updated == clean(f)) continue
+                galleryTimeline.invalidate(setOf(f.parentId))
                 if (updated.isFolder) invalidateFolderProjection()
                 if (VaultStore.looksLikeManifest(updated)) cachedManifestRows = null
                 db.execute("UPDATE tree_nodes SET payload=?,seq=? WHERE generation=0 AND id=?", listOf(encode(updated), sequence, id))
@@ -1817,6 +1825,7 @@ internal class SqliteTreeStore(
             invalidateCoverage()
             cachedManifestRows = null
             rebuildAll = true
+            galleryTimeline.invalidate(changed)
         }
         candidates.clear()
         dirtyCandidateContentKeys.clear()

@@ -108,6 +108,17 @@ import kotlinx.coroutines.withTimeout
  * - Material 3 Motion: m3-material-mirror/pages/styles/motion.md
  */
 class MainActivity : ComponentActivity() {
+    private var coldGalleryPending = false
+
+    private fun consumeColdGalleryLaunch(): Boolean {
+        val pending = coldGalleryPending
+        coldGalleryPending = false
+        return pending
+    }
+
+    private companion object {
+        var hasCreatedActivity = false
+    }
 
     private var openTorrentJob: Job? = null
     private var pendingLockedIntent: Intent? = null
@@ -116,6 +127,9 @@ class MainActivity : ComponentActivity() {
         val systemLocale = android.content.res.Resources.getSystem().configuration.locales.get(0) ?: Locale.getDefault()
         PikoLocale.bindSystemLocale(systemLocale.toLanguageTag())
         super.onCreate(savedInstanceState)
+        coldGalleryPending = !hasCreatedActivity && savedInstanceState == null &&
+            intent.action == Intent.ACTION_MAIN && intent.data == null
+        hasCreatedActivity = true
         val initialLanguage = PikoApplication.instance.sessionManager.currentAppLanguage()
         applyLanguage(PikoLocale.resolve(initialLanguage))
         PikoLocale.apply(initialLanguage)
@@ -189,6 +203,7 @@ class MainActivity : ComponentActivity() {
                         platform = app.platform,
                         appearance = appearance,
                         videoPlayer = videoPlayer,
+                        consumeColdGalleryLaunch = ::consumeColdGalleryLaunch,
                     )
                     AskForNotificationsOnFirstWork(app.services)
                     if (isHeightCompact()) HideStatusBarWhileShort()

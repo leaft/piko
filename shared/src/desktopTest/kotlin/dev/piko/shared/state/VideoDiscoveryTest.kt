@@ -59,6 +59,31 @@ class VideoDiscoveryTest {
         assertNull(discovery.next())
     }
 
+    @Test fun excludedBranchesAndMovedQueuedFoldersAreNeverRead() = runBlocking {
+        val excluded = hashSetOf("excluded")
+        val reads = mutableListOf<String>()
+        val tree = mapOf(
+            "root" to listOf(folder("a"), folder("b"), folder("excluded")),
+            "a" to listOf(folder("move"), folder("kept")),
+            "b" to emptyList(),
+            "kept" to emptyList(),
+        )
+        val discovery = VideoDiscovery(
+            rootId = "root",
+            readFolder = { id -> reads += id; Result.success(tree.getValue(id)) },
+            folderAllowed = { it.id !in excluded },
+            canReadFolder = { it !in excluded },
+        )
+        discovery.next()
+        assertEquals(setOf("a", "b"), discovery.nextBatch(2).map { it.folderId }.toSet())
+        excluded += "move"
+        discovery.refreshFolder("excluded")
+        assertEquals("kept", discovery.next()?.folderId)
+        assertNull(discovery.next())
+        assertEquals(setOf("root", "a", "b", "kept"), reads.toSet())
+        assertTrue(discovery.isComplete)
+    }
+
     @Test fun failureIsVisibleAndTheFailedFolderCanBeRetried() = runBlocking {
         var fail = true
         val discovery = VideoDiscovery("root", {

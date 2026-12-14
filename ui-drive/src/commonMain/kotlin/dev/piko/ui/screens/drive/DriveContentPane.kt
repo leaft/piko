@@ -261,6 +261,7 @@ internal fun DriveContentBody(
     folderStack: List<PathBreadcrumb>,
     activeFolderId: String,
     pinnedFolders: List<PathBreadcrumb>,
+    browseOptions: dev.piko.shared.state.DriveBrowseOptions?,
     clipboard: DriveClipboard?,
     canPaste: Boolean,
     viewMode: DriveViewMode,
@@ -363,8 +364,11 @@ internal fun DriveContentBody(
             sortOrder = state.sortOrder,
         )
 
+        val canScope = !state.isVirtualPlace && dev.piko.shared.data.isDriveFolderId(activeFolderId) && !state.isGlobalSearchActive
+        if (browseOptions != null) DriveBrowseControls(browseOptions, canScope, gallery.takeIf { galleryActive })
         val phase = when {
-            galleryActive -> DrivePhase.Content
+            state.folderScopeBlocked && state.effectiveFolderScope.ready && canScope -> DrivePhase.Content
+            galleryActive || (state.isGlobalSearchActive && state.folderScopeBlocked) -> DrivePhase.Content
             state.isLoading || (!state.isVirtualPlace && state.loadedFolderId != activeFolderId && state.loadError == null) -> DrivePhase.Loading
             state.loadError != null && (state.files.isEmpty() || (!state.isVirtualPlace && state.loadedFolderId != activeFolderId)) -> DrivePhase.Failed(state.loadError.orEmpty())
             else -> DrivePhase.Content
@@ -375,6 +379,13 @@ internal fun DriveContentBody(
             animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
             label = "drive_phase",
         ) { current ->
+            if (state.folderScopeBlocked && state.effectiveFolderScope.ready && canScope) {
+                dev.piko.ui.components.PikoEmptyState(
+                    title = tr("此文件夹已按设置隐藏", "This folder is hidden by your settings", "設定で非表示のフォルダーです", "설정에 따라 숨겨진 폴더입니다", "此資料夾已依設定隱藏"),
+                    modifier = Modifier.fillMaxSize(),
+                )
+                return@Crossfade
+            }
             if (galleryActive) {
                 Column(Modifier.fillMaxSize()) {
                     breadcrumbs()
@@ -396,6 +407,10 @@ internal fun DriveContentBody(
                         onRetry = gallery::retry,
                         onRequestMore = gallery::requestMore,
                         onVisibleFilesChanged = gallery::onVisibleFilesChanged,
+                        onUserScroll = gallery::markScrolled,
+                        dateGroups = if (browseOptions?.settings?.groupByDate == true && gallery.showingTimeOrder) gallery.mediaTimes else null,
+                        indexedDays = gallery.mediaDays,
+                        indexedDayZone = gallery.mediaDayZone,
                         isBlurred = { isSpoilerBlurEnabled && it.id !in state.revealedFileIds },
                         isSelectionMode = state.isSelectionMode,
                         selectedIds = selectedIdSet,
@@ -404,7 +419,7 @@ internal fun DriveContentBody(
                         downloadingFileIds = downloadingFileIds,
                         callbacks = callbacks,
                         folderName = gallery::folderName,
-                        rootKey = listOf(activeFolderId, state.libraryView, state.isSearchOpen, state.searchQuery, state.isGlobalSearchActive),
+                        rootKey = listOf(activeFolderId, state.libraryView, state.isSearchOpen, state.searchQuery, state.isGlobalSearchActive, gallery.layoutRevision),
                         showImages = galleryShowImages,
                         onShowImagesChange = onGalleryShowImagesChange,
                         modifier = Modifier.weight(1f),

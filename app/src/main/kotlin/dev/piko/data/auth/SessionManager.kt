@@ -16,6 +16,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dev.piko.shared.data.DriveAppearancePrefs
+import dev.piko.shared.data.DriveGalleryPreferences
 import dev.piko.shared.log.PikoLog
 import dev.piko.shared.media.player.PlayerLayoutPrefs
 import dev.piko.shared.media.player.SubtitleStylePrefs
@@ -974,6 +975,22 @@ class SessionManager(private val context: Context) : PikoUserPreferences {
     override suspend fun setMetaTubeUrl(url: String) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.METATUBE_URL] = url
+        }
+    }
+
+    private fun driveGalleryKey(account: String) = stringPreferencesKey("drive_gallery_" + accountPreferenceKey(account))
+
+    override fun currentDriveGalleryPreferences(account: String): DriveGalleryPreferences? =
+        cachedMainPreferences?.let { DriveGalleryPreferences.decode(it[driveGalleryKey(account)].orEmpty()) }
+
+    override fun driveGalleryPreferencesFor(account: String): Flow<DriveGalleryPreferences> =
+        preference { DriveGalleryPreferences.decode(it[driveGalleryKey(account)].orEmpty()) }
+
+    override suspend fun updateDriveGalleryPreferencesFor(account: String, update: (DriveGalleryPreferences) -> DriveGalleryPreferences) {
+        if (account.isBlank()) return
+        val key = driveGalleryKey(account)
+        cachedMainPreferences = context.dataStore.edit { prefs ->
+            prefs[key] = update(DriveGalleryPreferences.decode(prefs[key].orEmpty())).encode()
         }
     }
 

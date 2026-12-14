@@ -10,6 +10,7 @@ import dev.piko.shared.space.SpaceFolderSnapshot
 import dev.piko.shared.space.SpacePreviewBlock
 import dev.piko.shared.util.PikoLock
 import dev.piko.shared.util.withPikoLock
+import io.github.nihildigit.pikpak.ApiRequestPriority
 import io.github.nihildigit.pikpak.CreatedShare
 import io.github.nihildigit.pikpak.EventPage
 import io.github.nihildigit.pikpak.FileDetail
@@ -26,12 +27,14 @@ import io.github.nihildigit.pikpak.ShareListPage
 import io.github.nihildigit.pikpak.ShareNewTag
 import io.github.nihildigit.pikpak.ShareUpdateListPage
 import io.github.nihildigit.pikpak.TransferQuota
+import io.github.nihildigit.pikpak.withApiPriority
 import kotlin.jvm.JvmMultifileClass
 import kotlin.jvm.JvmName
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,6 +48,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -407,6 +411,26 @@ open class PikoDriveRepository(
     internal suspend fun listBrowsableStrict(parentId: String, sortOrder: PikoFileSortOrder): Result<List<FileStat>> =
         overlay.listBrowsable(parentId, sortOrder, strictVaultRead = true)
     internal fun browsableReader(expectedAccount: String): (suspend (String) -> Result<List<FileStat>>)? = overlay.browsableReader(expectedAccount)
+
+    internal suspend fun galleryTimelineReader(account: String): GalleryTimelineReader? {
+        val index = indexCoordinator.awaitGalleryIndex(account) ?: return null
+        val store = index.galleryTimeline ?: return null
+        return GalleryTimelineReader(store) { folder ->
+            mutationExecutor.optimisticRevision.first { !mutationExecutor.hasPendingOptimisticWritesFor(account) }
+            val read = overlay.browsableReader(account, strictVaultRead = true) ?: throw CancellationException("Account changed")
+            val serial = indexCoordinator.currentSerial
+            val files = withApiPriority(ApiRequestPriority.BACKGROUND) { read(folder) }.getOrThrow()
+            val times = index.originalCreatedAtMillisBatch(files.map { it.id })
+            withPikoLock(indexCoordinator.treeStateLock) {
+                if (indexCoordinator.driveTreeIndex !== index || currentAccount != account) {
+                    throw CancellationException("Account changed")
+                }
+                if (!mutationExecutor.hasPendingOptimisticWritesFor(account) && indexCoordinator.unchangedSince(folder, serial)) {
+                    store.replaceFolder(folder, files, times)
+                }
+            }
+        }
+    }
     internal fun browsableReaderForClient(asked: PikPakClient, store: VaultStore, requireActiveClient: Boolean = false): suspend (String) -> Result<List<FileStat>> =
         overlay.browsableReaderForClient(asked, store, requireActiveClient)
     internal fun localRealChildrenIfClean(folderId: String): List<FileStat>? = listingEngine.localRealChildrenIfClean(folderId)
@@ -431,6 +455,7 @@ open class PikoDriveRepository(
     override suspend fun fetchChildContents(folderId: String): List<ChildFile>? = listingEngine.fetchChildContents(folderId)
     override suspend fun listFiles(parentId: String, pageToken: String, sortOrder: PikoFileSortOrder): Result<Pair<List<FileStat>, String>> =
         listingEngine.listFiles(parentId, pageToken, sortOrder)
+    suspend fun listFolderPage(account: String, parentId: String, token: String) = listingEngine.listFolderPage(account, parentId, token)
     override suspend fun listAllFiles(parentId: String, sortOrder: PikoFileSortOrder): Result<List<FileStat>> = listingEngine.listAllFiles(parentId, sortOrder)
     override fun folderUsage(folderId: String, maxFolders: Int, timeout: Duration): Flow<FolderUsage> = listingEngine.folderUsage(folderId, maxFolders, timeout)
     override suspend fun getFileDetail(fileId: String): Result<FileDetail> = indexCoordinator.getFileDetail(fileId)

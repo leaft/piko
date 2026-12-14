@@ -51,6 +51,10 @@ internal fun GalleryPane(
     onRetry: () -> Unit,
     onRequestMore: () -> Unit,
     onVisibleFilesChanged: (Set<String>) -> Unit,
+    onUserScroll: () -> Unit = {},
+    dateGroups: Map<String, Long>? = null,
+    indexedDays: Map<String, String> = emptyMap(),
+    indexedDayZone: String? = null,
     isBlurred: (FileStat) -> Boolean,
     isSelectionMode: Boolean,
     selectedIds: Set<String>,
@@ -129,6 +133,10 @@ internal fun GalleryPane(
                         downloadingFileIds = downloadingFileIds,
                         onZoom = onZoom,
                         locationLabel = { folderName(it.parentId) },
+                        dateGroups = dateGroups,
+                        indexedDays = indexedDays,
+                        indexedDayZone = indexedDayZone,
+                        onUserScroll = onUserScroll,
                         onVisibleFilesChanged = { ids ->
                             checkRequestMore(ids)
                             onVisibleFilesChanged(ids)

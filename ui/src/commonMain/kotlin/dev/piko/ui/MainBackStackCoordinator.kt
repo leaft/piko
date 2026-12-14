@@ -54,6 +54,7 @@ internal val NavKeyConfiguration = SavedStateConfiguration {
             subclass(Screen.WebDav::class)
             subclass(Screen.PlayerCustomization::class)
             subclass(Screen.DriveAppearanceCustomization::class)
+            subclass(Screen.DriveFolderSettings::class)
             subclass(Screen.VideoPlayer::class)
             subclass(Screen.DocumentReader::class)
             subclass(Screen.HtmlViewer::class)
@@ -342,5 +343,5 @@ private val DesktopTopLevelScreens = ProfilePanes + Screen.Home
 private val DesktopTopLevelContentKeys = DesktopTopLevelScreens.mapTo(mutableSetOf()) { it.toString() }
 internal fun isDesktopTopLevelContentKey(key: Any?): Boolean =
     key in DesktopTopLevelContentKeys || key?.toString()?.startsWith("SpaceMap(") == true
-internal val SettingsSubpages = setOf<NavKey?>(Screen.WebDav, Screen.PlayerCustomization, Screen.DriveAppearanceCustomization)
+internal val SettingsSubpages = setOf<NavKey?>(Screen.WebDav, Screen.PlayerCustomization, Screen.DriveAppearanceCustomization, Screen.DriveFolderSettings)
 internal fun isReaderScreen(key: NavKey?): Boolean = key is Screen.DocumentReader || key is Screen.HtmlViewer

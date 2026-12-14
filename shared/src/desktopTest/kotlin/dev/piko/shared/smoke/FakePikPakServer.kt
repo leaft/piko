@@ -679,9 +679,14 @@ class FakePikPakServer(
                     (!wantsStarred || it.starred) && (lagMs <= 0L || it.createdAt.elapsedNow().inWholeMilliseconds >= lagMs) }
             }
         }
+        val folderOnly = filters.replace(" ", "").contains("\"kind\":{\"eq\":\"drive#folder\"}")
+        val offset = request.url.parameters["page_token"]?.toIntOrNull() ?: 0
+        val limit = request.url.parameters["limit"]?.toIntOrNull() ?: 100
+        val available = if (folderOnly) listed.filter { it.isFolder } else listed
+        val page = if (folderOnly) available.drop(offset).take(limit) else available
         val body = buildJsonObject {
-            put("next_page_token", "")
-            put("files", buildJsonArray { listed.forEach { add(buildJsonObject { putNode(it) }) } })
+            put("next_page_token", if (folderOnly && offset + page.size < available.size) (offset + page.size).toString() else "")
+            put("files", buildJsonArray { page.forEach { add(buildJsonObject { putNode(it) }) } })
         }
         return json(body.toString())
     }

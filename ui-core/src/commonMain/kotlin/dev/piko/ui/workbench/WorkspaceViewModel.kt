@@ -403,6 +403,8 @@ class WorkspaceViewModel(private val services: PikoServices, private val account
     } else {
         {}
     }
+    val driveBrowseOptions = dev.piko.shared.state.DriveBrowseOptions(account, services.preferences, viewModelScope)
+
     private fun createBrowser(library: DriveLibrary?, path: List<PikoPathBreadcrumb>?, navigation: DriveNavigation?, duplicates: DuplicateSession = services.duplicateSession): DriveBrowserSession {
         check(!closed && services.driveRepository.currentAccount == account) { "工作区已释放或账号已改变" }
         return DriveBrowserSession(
@@ -418,6 +420,7 @@ class WorkspaceViewModel(private val services: PikoServices, private val account
             receiving = services.receivingActivity,
             instantSession = services.instantSession,
             addLinkOwnerTabId = { services.addLink.ownerTabId },
+            browseOptions = driveBrowseOptions.takeIf { navigation != null && library == null && path == null },
         )
     }
     val tabs = DriveBrowserStore { id -> createBrowser(null, null, driveWorkspace.navigationForTab(id)) }

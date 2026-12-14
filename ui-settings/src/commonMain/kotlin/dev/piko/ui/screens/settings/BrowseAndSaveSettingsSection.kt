@@ -7,6 +7,9 @@ import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.HighQuality
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import kotlinx.coroutines.flow.flowOf
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Memory
@@ -129,6 +132,7 @@ internal fun hasBrowseSectionMatches(searchQuery: String): Boolean {
     val matchClipAuto = match("信息流自动续播", "Auto-extend feed clips", "clips", "feed", "フィード", "피드 클립", "資訊流自動續播")
     val matchExitConfirm = match("退出瀑布流与信息流时确认", "Confirm before exiting", "gallery", "clips", "feed", "瀑布流", "信息流", "退出确认", "終了時に確認", "종료 시 확인", "結束時確認")
     return matchParse || matchHeuristic || matchBlur || matchFoldersFirst || matchPerFolderSort ||
+        match(driveFolderSettingsTitle(), launchGalleryTitle(), "gallery", "瀑布流") ||
         matchPlayQuality || matchResumePlayback || matchReplacePlayerWindow || matchHwDec || matchVideoRenderCompat || matchClipAuto || matchExitConfirm
 }
 
@@ -153,6 +157,8 @@ internal fun hasSavingSectionMatches(searchQuery: String): Boolean {
 @Composable
 internal fun BrowseSettingsSection(
     searchQuery: String,
+    onOpenDriveFolders: (() -> Unit)? = null,
+    enableLaunchGallery: Boolean = false,
     firstSection: SettingsSection?,
     onSectionPositioned: (SettingsSection, Int) -> Unit,
 ) {
@@ -196,7 +202,13 @@ internal fun BrowseSettingsSection(
     val matchBlur = match("缩略图防窥", "Blur thumbnails", "spoiler", "サムネイルをぼかす", "미리 보기 흐리게", "縮圖防窺")
     val matchFoldersFirst = match("文件夹置顶", "Folders on top", "sort", "フォルダーを上部に固定", "폴더 상단 고정", "資料夾置頂")
     val matchPerFolderSort = match("各文件夹独立排序", "Sort each folder separately", "フォルダーごとに並べ替え", "폴더별 정렬", "各資料夾獨立排序")
-    val matchFilesGroup = matchParse || matchHeuristic || matchBlur || matchFoldersFirst || matchPerFolderSort
+    val accountId = LocalPikoServices.current.driveRepository.currentAccount
+    val galleryPrefs = remember(sessionManager, accountId) {
+        accountId?.let(sessionManager::driveGalleryPreferencesFor) ?: flowOf(null)
+    }.collectAsStateWithLifecycle(initialValue = null).value
+    val matchFolders = onOpenDriveFolders != null && match(driveFolderSettingsTitle(), "gallery", "瀑布流")
+    val matchLaunchGallery = enableLaunchGallery && accountId != null && match(launchGalleryTitle(), "gallery", "瀑布流")
+    val matchFilesGroup = matchParse || matchHeuristic || matchBlur || matchFoldersFirst || matchPerFolderSort || matchFolders || matchLaunchGallery
 
     val matchPlayQuality = match("播放画质", "Playback quality", "resolution", "再生画質", "재생 화질", "播放畫質")
     val matchResumePlayback = match("续播上次进度", "从头播放", "Resume playback", "start from beginning", "前回の続きから再生", "이어서 재생", "續播上次進度")
@@ -215,6 +227,18 @@ internal fun BrowseSettingsSection(
         ) {
             if (matchFilesGroup) {
                 SettingsGroup(tr("文件", "Files", "ファイル", "파일", "檔案")) {
+                    if (matchFolders && onOpenDriveFolders != null) {
+                        SettingsNavigationRow(Icons.Outlined.Folder, driveFolderSettingsTitle(), null, onOpenDriveFolders)
+                    }
+                    if (matchLaunchGallery && accountId != null) {
+                        SettingsSwitchRow(
+                            Icons.Outlined.PhotoLibrary, launchGalleryTitle(), null, galleryPrefs?.openOnLaunch == true,
+                            onCheckedChange = { enabled ->
+                                scope.launch { sessionManager.updateDriveGalleryPreferencesFor(accountId) { it.copy(openOnLaunch = enabled) } }
+                            },
+                            enabled = galleryPrefs != null,
+                        )
+                    }
                     if (matchParse) {
                         SettingsSwitchRow(
                             icon = Icons.Outlined.TextFields,

@@ -103,6 +103,7 @@ class DriveScreenState(
     private val instantSession: InstantSession? = null,
     private val addLinkOwnerTabId: () -> Long? = { null },
     private val supplementalFiles: () -> List<FileStat> = { emptyList() },
+    private val folderScope: () -> dev.piko.shared.data.DriveFolderScope = { dev.piko.shared.data.DriveFolderScope() },
 ) {
     class ArchivePasswordRequest(val archiveName: String, val incorrect: Boolean)
 
@@ -143,6 +144,19 @@ class DriveScreenState(
     val isLocalPlace: Boolean by derivedStateOf { LocalLocation.isLocal(activeFolderId) }
     val isVirtualPlace: Boolean by derivedStateOf { isLocalPlace || libraryView != null || archiveView != null || importPreviewView != null }
 
+    val effectiveFolderScope by derivedStateOf {
+        if (libraryView == null && activeFolderStack.all { dev.piko.shared.data.isDriveFolderId(it.id) }) folderScope()
+        else dev.piko.shared.data.DriveFolderScope()
+    }
+    val folderScopeBlocked by derivedStateOf { !effectiveFolderScope.allowsPath(activeFolderStack) }
+    fun showsFolder(id: String): Boolean {
+        val filter = effectiveFolderScope
+        if (!filter.ready || id in filter.excludedIds) return false
+        if (filter.excludedIds.isEmpty()) return true
+        val knownPath = driveRepo.folderIndex.pathTo(id) ?: return true
+        return filter.allowsPath(knownPath)
+    }
+
     private val ctx = DriveScreenContext(
         driveRepo = driveRepo,
         preferences = preferences,
@@ -159,6 +173,7 @@ class DriveScreenState(
         activeFolder = { activeFolder },
         activeFolderId = { activeFolderId },
         activeFolderStack = { activeFolderStack },
+        folderScope = { effectiveFolderScope },
         libraryView = { libraryView },
         usesFolderStructure = { usesFolderStructure },
         archiveView = { archiveView },
@@ -185,12 +200,27 @@ class DriveScreenState(
             navigation.folderStackFlow.collect { stack ->
                 val id = stack.lastOrNull()?.id.orEmpty()
                 val previousStack = activeFolderStack
-                if (id == activeFolderId && previousStack.library == stack.library) return@collect
+                if (previousStack == stack) return@collect
                 Snapshot.withMutableSnapshot {
                     activeFolderStack = stack
                     activeFolderId = id
                 }
-                onFolderChanged()
+                if (id != previousStack.lastOrNull()?.id.orEmpty() || previousStack.library != stack.library) onFolderChanged()
+            }
+        }
+        scope.launch {
+            var previousRange = effectiveFolderScope
+            var wasBlocked = folderScopeBlocked
+            androidx.compose.runtime.snapshotFlow { effectiveFolderScope to folderScopeBlocked }.collect { (range, blocked) ->
+                if (range != previousRange || blocked != wasBlocked) exitSelection()
+                if (blocked) {
+                    if (range.ready) selectionController.clearHighlight()
+                    listingProjection.suspendScopedListing()
+                } else if (wasBlocked) {
+                    load()
+                }
+                previousRange = range
+                wasBlocked = blocked
             }
         }
         listingProjection.start()
@@ -307,8 +337,17 @@ class DriveScreenState(
     fun navigateToBreadcrumb(index: Int) = navigation.popToBreadcrumb(index)
     suspend fun goToPath(text: String): Boolean = searchController.goToPath(text)
     suspend fun addressCompletions(text: String): AddressCompletion = searchController.addressCompletions(text)
-    suspend fun subfoldersOf(folderId: String): Result<List<PikoPathBreadcrumb>> = listingProjection.subfoldersOf(folderId)
-    suspend fun folderMapLevel(id: String): FolderMapLevel = listingProjection.folderMapLevel(id)
+    suspend fun subfoldersOf(folderId: String): Result<List<PikoPathBreadcrumb>> {
+        if (!showsFolder(folderId)) return Result.success(emptyList())
+        return listingProjection.subfoldersOf(folderId).map { folders -> folders.filter { showsFolder(it.id) } }
+    }
+    suspend fun folderMapLevel(id: String): FolderMapLevel {
+        if (!showsFolder(id)) return FolderMapLevel.Loaded(emptyList())
+        val level = listingProjection.folderMapLevel(id)
+        return if (level is FolderMapLevel.Loaded) {
+            FolderMapLevel.Loaded(level.nodes.filter { showsFolder(it.crumb.id) })
+        } else level
+    }
 
     fun openPinned(folder: PikoPathBreadcrumb) {
         scope.launch {
