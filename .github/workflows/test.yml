@@ -435,18 +435,41 @@ jobs:
         with:
           command: ./gradlew :app:assembleDebug -Ppiko.enableAbiSplits=false --no-daemon --stacktrace
 
+      # Sign after Gradle exits so the project and composite SDK build never receive the key.
+      - name: Sign personal Android APK
+        if: needs.changes.outputs.apk_only == 'true' && github.repository == 'leaft/piko' && github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          DEBUG_KEYSTORE: ${{ secrets.PIKO_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          : "${DEBUG_KEYSTORE:?Missing PIKO_DEBUG_KEYSTORE_BASE64}"
+          key=$(mktemp "$RUNNER_TEMP/piko-signing.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$DEBUG_KEYSTORE" | base64 --decode > "$key"
+          unset DEBUG_KEYSTORE
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias androiddebugkey \
+            --ks-pass pass:android --key-pass pass:android --v4-signing-enabled false \
+            --out "$PIKO_TEST_APK" app/build/outputs/apk/debug/app-debug.apk
+
       - name: Verify Android APK
         if: needs.changes.outputs.apk_only == 'true'
         shell: bash
         run: |
+          set -euo pipefail
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          apk=app/build/outputs/apk/debug/app-debug.apk
-          "$tools/apksigner" verify --print-certs "$apk"
+          apk="$PIKO_TEST_APK"
+          expected=1f958733b2ec8ad2ca4e64ad2f5a37f27d4906a7fdb49e82300d2f80e2c377ba
+          certs=$("$tools/apksigner" verify --print-certs "$apk")
+          actual=$(printf '%s\n' "$certs" | sed -n 's/^.* certificate SHA-256 digest: //p')
+          [[ "$actual" == "$expected" ]] || { echo "::error::Unexpected APK signing certificate"; exit 1; }
+          echo "Verified APK certificate SHA-256: $actual"
           package=$("$tools/aapt" dump badging "$apk" | sed -n '/^package: /p')
           echo "$package"
+          [[ "$package" == *"name='dev.piko.debug'"* ]]
           [[ "$package" == *"versionCode='$PIKO_VERSION_CODE'"* ]]
           [[ "$package" == *"versionName='$PIKO_VERSION_NAME-debug'"* ]]
-          cp "$apk" "$PIKO_TEST_APK"
           printf 'Android APK `%s` (versionCode `%s`)\n' "$PIKO_TEST_APK" "$PIKO_VERSION_CODE" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Android APK
