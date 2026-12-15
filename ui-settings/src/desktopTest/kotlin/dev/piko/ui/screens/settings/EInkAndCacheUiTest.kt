@@ -137,6 +137,13 @@ class EInkAndCacheUiTest {
     }
 
     @Test
+    fun squarePhotosSearchFindsFileAppearance() {
+        listOf("方形图片", "正方形", "square photos", "画像を正方形", "정사각형", "方形圖片").forEach {
+            assertTrue(hasCustomizeSectionMatches(it), it)
+        }
+    }
+
+    @Test
     fun replacePlayerWindowSearchMatchesKeywordsAcrossLocales() {
         assertTrue(matchesReplacePlayerWindowQuery(""))
         assertTrue(matchesReplacePlayerWindowQuery("覆盖"))

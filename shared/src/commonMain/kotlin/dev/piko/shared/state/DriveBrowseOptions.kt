@@ -32,6 +32,8 @@ class DriveBrowseOptions(
 
     fun changeFolderScope(enabled: Boolean) { showAll = enabled }
 
+    fun setSquarePhotos(enabled: Boolean) = update { it.copy(squarePhotos = enabled) }
+
     fun setOrder(order: GalleryOrder) = update {
         it.copy(order = order, groupByDate = it.groupByDate && order != GalleryOrder.SPREAD)
     }

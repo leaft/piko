@@ -38,7 +38,6 @@ import dev.piko.ui.platform.LinkAssociationState
 import dev.piko.ui.platform.LocalPikoPlatform
 import kotlinx.coroutines.launch
 
-private fun squareTitle() = tr("相册模式使用方形图片", "Square photos in album mode", "アルバムで画像を正方形に表示", "앨범에서 사진을 정사각형으로 표시", "相簿模式使用方形圖片")
 private fun feedOrderTitle() = tr("信息流视频排序", "Feed video order", "フィードの動画順", "피드 동영상 순서", "資訊流影片排序")
 private fun feedFullTitle() = tr("信息流默认从头完整播放", "Play full videos from the start in the feed", "フィードで最初から全編を再生", "피드에서 처음부터 전체 재생", "資訊流預設從頭完整播放")
 private fun feedOrderLabel(order: GalleryOrder) = when (order) {
@@ -144,7 +143,7 @@ internal fun hasBrowseSectionMatches(searchQuery: String): Boolean {
     val matchClipAuto = match("信息流自动续播", "Auto-extend feed clips", "clips", "feed", "フィード", "피드 클립", "資訊流自動續播")
     val matchExitConfirm = match("退出相册模式与信息流时确认", "Confirm before exiting", "gallery", "clips", "feed", "相册模式", "信息流", "退出确认", "終了時に確認", "종료 시 확인", "結束時確認")
     return matchParse || matchHeuristic || matchBlur || matchFoldersFirst || matchPerFolderSort ||
-        match(squareTitle(), driveFolderSettingsTitle(), launchGalleryTitle(), "gallery", "相册模式") ||
+        match(driveFolderSettingsTitle(), launchGalleryTitle(), "gallery", "相册模式") ||
         matchPlayQuality || matchResumePlayback || matchReplacePlayerWindow || matchHwDec || matchVideoRenderCompat || matchFull || matchOrder || matchClipAuto || matchExitConfirm
 }
 
@@ -220,8 +219,7 @@ internal fun BrowseSettingsSection(
     }.collectAsStateWithLifecycle(initialValue = null).value
     val matchFolders = onOpenDriveFolders != null && match(driveFolderSettingsTitle(), "gallery", "相册模式")
     val matchLaunchGallery = enableLaunchGallery && accountId != null && match(launchGalleryTitle(), "gallery", "相册模式")
-    val matchSquare = accountId != null && match(squareTitle())
-    val matchFilesGroup = matchSquare || matchParse || matchHeuristic || matchBlur || matchFoldersFirst || matchPerFolderSort || matchFolders || matchLaunchGallery
+    val matchFilesGroup = matchParse || matchHeuristic || matchBlur || matchFoldersFirst || matchPerFolderSort || matchFolders || matchLaunchGallery
 
     val matchPlayQuality = match("播放画质", "Playback quality", "resolution", "再生画質", "재생 화질", "播放畫質")
     val matchResumePlayback = match("续播上次进度", "从头播放", "Resume playback", "start from beginning", "前回の続きから再生", "이어서 재생", "續播上次進度")
@@ -255,15 +253,6 @@ internal fun BrowseSettingsSection(
                 SettingsGroup(tr("文件", "Files", "ファイル", "파일", "檔案")) {
                     if (matchFolders && onOpenDriveFolders != null) {
                         SettingsNavigationRow(Icons.Outlined.Folder, driveFolderSettingsTitle(), null, onOpenDriveFolders)
-                    }
-                    if (matchSquare && accountId != null) {
-                        SettingsSwitchRow(
-                            Icons.Outlined.PhotoLibrary, squareTitle(), null, galleryPrefs?.squarePhotos == true,
-                            onCheckedChange = { enabled ->
-                                scope.launch { sessionManager.updateDriveGalleryPreferencesFor(accountId) { it.copy(squarePhotos = enabled) } }
-                            },
-                            enabled = galleryPrefs != null,
-                        )
                     }
                     if (matchLaunchGallery && accountId != null) {
                         SettingsSwitchRow(

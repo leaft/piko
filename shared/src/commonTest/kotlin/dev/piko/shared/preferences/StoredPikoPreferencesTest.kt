@@ -260,6 +260,7 @@ class StoredPikoPreferencesTest {
     fun driveGalleryPreferencesPreserveIndependentAccountChoicesAfterReopen() = runBlocking {
         val settings = FakeSettings()
         val prefs = preferences(settings)
+        assertFalse(prefs.driveGalleryPreferencesFor("first").first().squarePhotos)
         assertFalse(prefs.driveGalleryPreferencesFor("first").first().openOnLaunch)
         assertEquals(dev.piko.shared.data.GalleryOrder.SPREAD, prefs.driveGalleryPreferencesFor("first").first().order)
         awaitAll(
@@ -270,6 +271,9 @@ class StoredPikoPreferencesTest {
                 prefs.updateDriveGalleryPreferencesFor("first") { it.copy(order = dev.piko.shared.data.GalleryOrder.OLDEST, groupByDate = true) }
             },
             async {
+                prefs.updateDriveGalleryPreferencesFor("first") { it.copy(squarePhotos = true) }
+            },
+            async {
                 prefs.updateDriveGalleryPreferencesFor("second") { it.copy(openOnLaunch = true) }
             },
         )
@@ -277,9 +281,11 @@ class StoredPikoPreferencesTest {
         val first = reopened.driveGalleryPreferencesFor("first").first()
         assertEquals(setOf(""), first.excludedFolders.keys)
         assertFalse(first.openOnLaunch)
+        assertTrue(first.squarePhotos)
         assertTrue(first.groupByDate)
         assertEquals(dev.piko.shared.data.GalleryOrder.OLDEST, first.order)
         val second = reopened.driveGalleryPreferencesFor("second").first()
+        assertFalse(second.squarePhotos)
         assertTrue(second.openOnLaunch)
         assertTrue(second.excludedFolders.isEmpty())
         assertFalse(second.groupByDate)

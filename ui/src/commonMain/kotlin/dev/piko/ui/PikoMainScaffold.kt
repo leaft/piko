@@ -957,6 +957,8 @@ fun PikoMainScaffold(
                                     }
                                     entry<Screen.DriveAppearanceCustomization> {
                                         DriveAppearanceCustomizationPage(
+                                            squarePhotos = workspaceModel.driveBrowseOptions.settings?.squarePhotos,
+                                            onSquarePhotosChange = workspaceModel.driveBrowseOptions::setSquarePhotos,
                                             prefs = driveAppearancePrefs,
                                             onUpdate = { next ->
                                                 coroutineScope.launch { services.preferences.setDriveAppearancePrefs(next) }

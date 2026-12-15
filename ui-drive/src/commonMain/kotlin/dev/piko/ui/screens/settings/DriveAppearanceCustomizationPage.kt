@@ -223,6 +223,8 @@ fun DriveAppearanceCustomizationPage(
     onBackClick: () -> Unit,
     initialMode: DriveAppearanceMode = DriveAppearanceMode.GRID,
     modifier: Modifier = Modifier,
+    squarePhotos: Boolean? = null,
+    onSquarePhotosChange: (Boolean) -> Unit = {},
 ) {
     var mode by rememberSaveable { mutableStateOf(initialMode) }
     var selectedSlot by remember { mutableStateOf(defaultSlotFor(initialMode)) }
@@ -240,15 +242,19 @@ fun DriveAppearanceCustomizationPage(
     val isCurrentDefault = when (mode) {
         DriveAppearanceMode.LIST -> prefs.list == DriveAppearancePrefs.DEFAULT.list
         DriveAppearanceMode.GRID -> prefs.grid == DriveAppearancePrefs.DEFAULT.grid
-        DriveAppearanceMode.GALLERY -> prefs.gallery == DriveAppearancePrefs.DEFAULT.gallery
+        DriveAppearanceMode.GALLERY -> prefs.gallery == DriveAppearancePrefs.DEFAULT.gallery && squarePhotos != true
     }
-    val isAllDefault = prefs == DriveAppearancePrefs.DEFAULT
+    val isAllDefault = prefs == DriveAppearancePrefs.DEFAULT && squarePhotos != true
+    fun resetAppearance(all: Boolean) {
+        onUpdate(if (all) DriveAppearancePrefs.DEFAULT else prefs.reset(mode))
+        if (squarePhotos == true && (all || mode == DriveAppearanceMode.GALLERY)) onSquarePhotosChange(false)
+    }
     val resetOverflow = buildList {
         if (!isCurrentDefault) {
-            add(SheetAction(Icons.Outlined.RestartAlt, resetCurrentLabel, { onUpdate(prefs.reset(mode)) }))
+            add(SheetAction(Icons.Outlined.RestartAlt, resetCurrentLabel, { resetAppearance(all = false) }))
         }
         if (!isAllDefault) {
-            add(SheetAction(Icons.Outlined.RestartAlt, resetAllLabel, { onUpdate(DriveAppearancePrefs.DEFAULT) }))
+            add(SheetAction(Icons.Outlined.RestartAlt, resetAllLabel, { resetAppearance(all = true) }))
         }
     }
 
@@ -268,8 +274,8 @@ fun DriveAppearanceCustomizationPage(
                 resetAllLabel = resetAllLabel,
                 canResetCurrent = !isCurrentDefault,
                 canResetAll = !isAllDefault,
-                onResetCurrent = { onUpdate(prefs.reset(mode)) },
-                onResetAll = { onUpdate(DriveAppearancePrefs.DEFAULT) },
+                onResetCurrent = { resetAppearance(all = false) },
+                onResetAll = { resetAppearance(all = true) },
                 modifier = Modifier.captionExclusion(),
             )
         }),
@@ -289,8 +295,8 @@ fun DriveAppearanceCustomizationPage(
                             resetAllLabel = resetAllLabel,
                             canResetCurrent = !isCurrentDefault,
                             canResetAll = !isAllDefault,
-                            onResetCurrent = { onUpdate(prefs.reset(mode)) },
-                            onResetAll = { onUpdate(DriveAppearancePrefs.DEFAULT) },
+                            onResetCurrent = { resetAppearance(all = false) },
+                            onResetAll = { resetAppearance(all = true) },
                             compact = true,
                         )
                     },
@@ -331,6 +337,8 @@ fun DriveAppearanceCustomizationPage(
                 )
 
                 ThumbnailOptionsCard(
+                    squarePhotos = squarePhotos,
+                    onSquarePhotosChange = onSquarePhotosChange,
                     prefs = prefs,
                     onUpdate = onUpdate,
                 )
@@ -992,6 +1000,8 @@ private fun CornerQuadrantTarget(
 /** 跨视图共用的缩略图设置卡：缩放方式（裁剪填满 / 完整不裁剪）与清晰度档位（省流 / 标准 / 高清）。 */
 @Composable
 private fun ThumbnailOptionsCard(
+    squarePhotos: Boolean?,
+    onSquarePhotosChange: (Boolean) -> Unit,
     prefs: DriveAppearancePrefs,
     onUpdate: (DriveAppearancePrefs) -> Unit,
 ) {
@@ -1001,6 +1011,14 @@ private fun ThumbnailOptionsCard(
     val standardLabel = tr("标准", "Standard", "標準", "표준", "標準")
     val highLabel = tr("高清", "High", "高画質", "고화질", "高畫質")
     SettingsGroup(tr("缩略图", "Thumbnails", "サムネイル", "미리 보기 이미지", "縮圖")) {
+        SettingsSwitchRow(
+            icon = Icons.Outlined.Dashboard,
+            title = tr("相册模式使用方形图片", "Square photos in album mode", "アルバムで画像を正方形に表示", "앨범에서 사진을 정사각형으로 표시", "相簿模式使用方形圖片"),
+            supporting = null,
+            checked = squarePhotos == true,
+            onCheckedChange = onSquarePhotosChange,
+            enabled = squarePhotos != null,
+        )
         SettingsRow(
             icon = Icons.Outlined.AspectRatio,
             title = tr("显示比例", "Display fit", "表示比率", "표시 비율", "顯示比例"),

@@ -100,13 +100,17 @@ internal fun hasAppearanceSectionMatches(searchQuery: String): Boolean {
         matchStartup || matchTray || matchCompactBar || matchMotion || matchPredictiveBack
 }
 
+private fun matchesDriveAppearance(searchQuery: String) = matchesSettingsQuery(
+    searchQuery,
+    "自定义", "Customize", "カスタマイズ", "사용자 지정", "自訂", "文件外观", "File appearance",
+    "card", "grid", "list", "gallery", "列表", "网格", "相册模式", "角标", "文件夹样式", "ファイル外観", "파일 모양", "檔案外觀",
+    "相册模式使用方形图片", "正方形", "Square photos in album mode", "アルバムで画像を正方形に表示",
+    "앨범에서 사진을 정사각형으로 표시", "相簿模式使用方形圖片",
+)
+
 internal fun hasCustomizeSectionMatches(searchQuery: String): Boolean {
     if (searchQuery.isBlank()) return true
-    val matchDriveAppearance = matchesSettingsQuery(
-        searchQuery,
-        "自定义", "Customize", "カスタマイズ", "사용자 지정", "自訂", "文件外观", "File appearance",
-        "card", "grid", "list", "gallery", "列表", "网格", "相册模式", "角标", "文件夹样式", "ファイル外観", "파일 모양", "檔案外觀",
-    )
+    val matchDriveAppearance = matchesDriveAppearance(searchQuery)
     val matchPlayerCustom = matchesSettingsQuery(
         searchQuery,
         "自定义", "Customize", "カスタマイズ", "사용자 지정", "自訂", "播放器外观", "播放器自定义",
@@ -363,11 +367,7 @@ internal fun CustomizeSettingsSection(
     onOpenDriveAppearanceCustomization: () -> Unit,
     onOpenPlayerCustomization: () -> Unit,
 ) {
-    val matchDriveAppearance = matchesSettingsQuery(
-        searchQuery,
-        "自定义", "Customize", "カスタマイズ", "사용자 지정", "自訂", "文件外观", "File appearance",
-        "card", "grid", "list", "gallery", "列表", "网格", "相册模式", "角标", "文件夹样式", "ファイル外観", "파일 모양", "檔案外觀",
-    )
+    val matchDriveAppearance = matchesDriveAppearance(searchQuery)
     val matchPlayerCustom = matchesSettingsQuery(
         searchQuery,
         "自定义", "Customize", "カスタマイズ", "사용자 지정", "自訂", "播放器外观", "播放器自定义",
