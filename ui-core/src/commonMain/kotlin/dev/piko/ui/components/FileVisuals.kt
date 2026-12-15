@@ -427,6 +427,7 @@ fun SpoilerThumbnail(
     thumbnailScale: ThumbnailScale = LocalDriveAppearancePrefs.current.thumbnailScale,
     /** 缩略图清晰度档位，默认跟随 [LocalDriveAppearancePrefs]。 */
     thumbnailClarity: ThumbnailClarity = LocalDriveAppearancePrefs.current.thumbnailClarity,
+    onThumbnailResult: ((String?) -> Unit)? = null,
 ) {
     val previewRenderer = LocalPreviewArtworkRenderer.current
     if (previewRenderer != null && !isBlurred && previewRenderer(model, modifier)) {
@@ -464,6 +465,7 @@ fun SpoilerThumbnail(
             contentScale = contentScale,
             modifier = imageModifier,
             onSuccess = { state ->
+                onThumbnailResult?.invoke(state.result.dataSource.name)
                 val image = state.result.image
                 if (image.width > 0 && image.height > 0) onAspectRatio?.invoke(image.width.toFloat() / image.height)
             },
@@ -472,6 +474,7 @@ fun SpoilerThumbnail(
                     if (allowHighRes) {
                         highResFailed = true
                     } else {
+                        onThumbnailResult?.invoke(null)
                         onError?.invoke()
                     }
                 }
@@ -496,6 +499,7 @@ fun SpoilerThumbnail(
             contentScale = contentScale,
             modifier = Modifier.fillMaxSize(),
             onAspectRatio = onAspectRatio,
+            onThumbnailResult = onThumbnailResult,
             onError = onError,
         )
         // 遮罩压低色块对比度，并给图标一个在任何底色上都成立的衬底
@@ -527,6 +531,7 @@ private fun BlurredThumbnail(
     contentScale: ContentScale,
     modifier: Modifier,
     onAspectRatio: ((Float) -> Unit)? = null,
+    onThumbnailResult: ((String?) -> Unit)? = null,
     onError: (() -> Unit)? = null,
 ) {
     val context = LocalPlatformContext.current
@@ -551,10 +556,16 @@ private fun BlurredThumbnail(
         contentScale = contentScale,
         modifier = modifier,
         onSuccess = { state ->
+            onThumbnailResult?.invoke(state.result.dataSource.name)
             val image = state.result.image
             if (image.width > 0 && image.height > 0) onAspectRatio?.invoke(image.width.toFloat() / image.height)
         },
-        onError = { state -> if (!state.isCancellation()) onError?.invoke() },
+        onError = { state ->
+            if (!state.isCancellation()) {
+                onThumbnailResult?.invoke(null)
+                onError?.invoke()
+            }
+        },
     )
 }
 

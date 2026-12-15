@@ -407,6 +407,7 @@ internal fun DriveContentBody(
                         failureCount = gallery.failedFolders.size,
                         onRetry = gallery::retry,
                         onRequestMore = gallery::requestMore,
+                        onThumbnailResult = gallery.thumbnailReporter,
                         onVisibleFilesChanged = gallery::onVisibleFilesChanged,
                         onUserScroll = gallery::markScrolled,
                         squarePhotos = browseOptions?.settings?.squarePhotos == true,

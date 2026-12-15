@@ -228,6 +228,7 @@ internal fun GalleryCanvas(
     onZoom: (Boolean) -> Unit = {},
     aspectRatio: (FileStat) -> Float? = ::galleryAspectRatio,
     locationLabel: (FileStat) -> String? = { null },
+    onThumbnailResult: ((String?) -> Unit)? = null,
     onVisibleFilesChanged: (Set<String>) -> Unit = {},
     squarePhotos: Boolean = false,
     dateGroups: Map<String, Long>? = null,
@@ -493,6 +494,7 @@ internal fun GalleryCanvas(
                                 callbacks = callbacks,
                                 locationLabel = locationLabel(file),
                                 onAspectRatio = onRecordAspectRatio,
+                                onThumbnailResult = onThumbnailResult,
                                 onCoverFailed = onMarkCoverFailed,
                                 onContextMenu = onOpenContextMenu,
                             )
@@ -577,6 +579,7 @@ private fun GalleryCanvasCover(
     callbacks: DriveItemCallbacks,
     locationLabel: String?,
     onAspectRatio: (FileStat, Float) -> Unit,
+    onThumbnailResult: ((String?) -> Unit)?,
     onCoverFailed: (String) -> Unit,
     onContextMenu: (String, IntOffset) -> Unit,
 ) {
@@ -615,6 +618,7 @@ private fun GalleryCanvasCover(
             onSelectToggle = { callbacks.onSelect(file, it) },
             onStartSelection = callbacks.onStartSelection?.let { start -> { start(file) } },
             onAspectRatio = aspectRatioCallback,
+            onThumbnailResult = onThumbnailResult,
             onCoverFailed = onCoverFailed,
             modifier = Modifier
                 .fillMaxSize()
@@ -671,6 +675,7 @@ fun GalleryCanvasTile(
     onSelectToggle: (Boolean) -> Unit = {},
     onStartSelection: (() -> Unit)? = null,
     onAspectRatio: ((Float) -> Unit)? = null,
+    onThumbnailResult: ((String?) -> Unit)? = null,
     onCoverFailed: ((String) -> Unit)? = null,
     /** 为 null 时封面占满剩余高度（用于虚拟化画布固定槽高）；指定比例时按比例自适应高度（用于设置页独立预览）。 */
     coverAspectRatio: Float? = null,
@@ -781,6 +786,7 @@ fun GalleryCanvasTile(
         scaleCoverOnHover = false,
         alwaysOutlineCover = true,
         onAspectRatio = onAspectRatio,
+        onThumbnailResult = onThumbnailResult,
         onCoverFailed = if (onCoverFailed != null) ({ onCoverFailed(file.id) }) else null,
         coverOverlay = coverOverlay,
     )

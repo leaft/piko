@@ -51,6 +51,7 @@ internal fun GalleryPane(
     failureCount: Int,
     onRetry: () -> Unit,
     onRequestMore: () -> Unit,
+    onThumbnailResult: ((String?) -> Unit)?,
     onVisibleFilesChanged: (Set<String>) -> Unit,
     onUserScroll: () -> Unit = {},
     squarePhotos: Boolean = false,
@@ -146,6 +147,7 @@ internal fun GalleryPane(
                         indexedDays = indexedDays,
                         indexedDayZone = indexedDayZone,
                         onUserScroll = onUserScroll,
+                        onThumbnailResult = onThumbnailResult,
                         onVisibleFilesChanged = { ids ->
                             checkRequestMore(ids)
                             onVisibleFilesChanged(ids)

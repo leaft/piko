@@ -35,6 +35,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
+import kotlin.time.TimeSource
 
 /**
  * 浏览页拥有的画廊：换根目录、换号或释放 owner scope 时停止。
@@ -47,6 +48,9 @@ class GallerySession(
     initialRange: DriveFolderScope = DriveFolderScope(),
 ) {
     private val scope = CoroutineScope(ownerScope.coroutineContext + SupervisorJob(ownerScope.coroutineContext[Job]))
+    private var startup: GalleryStartup? = null
+    val thumbnailReporter: ((String?) -> Unit)? get() = startup?.let { it::thumbnail }
+
     var root by mutableStateOf<PikoPathBreadcrumb?>(null)
         private set
     var shown by mutableStateOf(false)
@@ -239,10 +243,14 @@ class GallerySession(
         rootPath = path
         root = folder
         account = owner
+        startup = GalleryStartup().also {
+            it.event("start order=$order images=$showImages selected=${selection != null} depth=${path.size}")
+        }
         openedSelection = selected
         selectedIds = ids
         layoutRevision++
         if (!rangeFor(path).allowsPath(path)) {
+            startup?.event("scope blocked ready=${rangeFor(path).ready}")
             isComplete = rangeFor(path).ready
             return
         }
@@ -283,9 +291,11 @@ class GallerySession(
             val request = ++generation
             loading = true
             scanJob = scope.launch {
+                val wait = TimeSource.Monotonic.markNow()
                 val reader = withContext(Dispatchers.IO) { driveRepo.galleryTimelineReader(owner) }
                 if (request != generation || driveRepo.currentAccount != owner) return@launch
                 loading = false
+                startup?.event("reader available=${reader != null} waitMs=${wait.elapsedNow().inWholeMilliseconds}")
                 if (reader == null) startDiscovery(owner, folder.id)
                 else {
                     timeline = reader
@@ -300,6 +310,7 @@ class GallerySession(
 
     private fun startDiscovery(owner: String, folderId: String) {
         timeOrderPending = order != GalleryOrder.SPREAD
+        startup?.event("discovery start order=$order")
         discovery = VideoDiscovery(
             driveRepo, owner, folderId, includeImages = true,
             folderAllowed = { folderAllowed(it.id) },
@@ -392,6 +403,7 @@ class GallerySession(
                     appendCandidates()
                 }
                 updateProgress(traversal)
+                startup?.scan(listed, files.size, traversal.hasPending, traversal.failedFolders.size)
                 if (order != GalleryOrder.SPREAD && traversal.isComplete && orderedMedia == null) {
                     prepareTimeOrder(request)
                 }
@@ -413,6 +425,7 @@ class GallerySession(
 
     /** 同一批未增加结果时不自动重扫，让空树与失败目录的后续请求保持可控。 */
     fun onVisibleFilesChanged(ids: Set<String>) {
+        startup?.viewport(ids.size, timeOrderPending)
         visibleIds = ids
         if (loading || files.isEmpty() || requestedAtSize == files.size) return
         if (files.takeLast(LOAD_AHEAD_FILES).none { it.id in ids }) return
@@ -455,6 +468,8 @@ class GallerySession(
     }
 
     fun close() {
+        startup?.event("close loading=$loading rows=${files.size}")
+        startup = null
         generation++
         scanJob?.cancel()
         scanJob = null
@@ -523,6 +538,7 @@ class GallerySession(
         val request = ++generation
         val sort = order
         val zone = TimeZone.currentSystemDefault()
+        val trace = startup.takeIf { update && timelineRevision == null }
         val before = timelineCursor
         val loaded = files.size
         loading = true
@@ -530,12 +546,14 @@ class GallerySession(
             try {
                 if (update) {
                     if (timelineRevision == null) {
+                        val query = TimeSource.Monotonic.markNow()
                         val existing = withContext(Dispatchers.IO) { reader.page(view, sort, FILES_PER_REQUEST) }
                         if (request != generation) return@launch
+                        trace?.event("firstPage hit=${existing != null} rows=${existing?.rows?.size ?: 0} queryMs=${query.elapsedNow().inWholeMilliseconds}")
                         if (existing == null) timeOrderPending = true
                         else showTimelinePage(existing, append = false)
                     }
-                    val failures = withContext(Dispatchers.IO) { reader.prepare(view, zone) }
+                    val failures = withContext(Dispatchers.IO) { reader.prepare(view, zone, trace?.let { it::event }) }
                     if (request != generation) return@launch
                     failedFolders = failures
                     if (failures.isNotEmpty()) return@launch
@@ -557,6 +575,7 @@ class GallerySession(
                 }
                 if (request != generation) return@launch
                 if (page != null && (!replace || page.revision != revision)) {
+                    trace?.event("published rows=${page.rows.size}")
                     showTimelinePage(page, append = !replace && page.revision == revision)
                 }
             } catch (error: CancellationException) {
@@ -597,6 +616,7 @@ class GallerySession(
     }
 
     private suspend fun prepareTimeOrder(request: Long) {
+        val sorting = TimeSource.Monotonic.markNow()
         val batches = folderVideos.values.toList()
         val sort = order
         val images = includeImages
@@ -617,6 +637,7 @@ class GallerySession(
         }
         if (request != generation) return
         mediaTimes = times
+        startup?.event("sorted rows=${sorted.size} sortMs=${sorting.elapsedNow().inWholeMilliseconds}")
         orderedMedia = sorted
         timeOrderPending = false
         timeOrderReady = true

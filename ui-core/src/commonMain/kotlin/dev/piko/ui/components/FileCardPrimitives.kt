@@ -149,6 +149,7 @@ fun MediaCardScaffold(
     moreButton: Boolean = false,
     onMoreClick: (() -> Unit)? = null,
     onAspectRatio: ((Float) -> Unit)? = null,
+    onThumbnailResult: ((String?) -> Unit)? = null,
     onCoverFailed: (() -> Unit)? = null,
     coverOverlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
@@ -243,6 +244,7 @@ fun MediaCardScaffold(
                 showMinimalFolderBadge = false,
                 showVideoPlayMark = showVideoPlayMark,
                 onAspectRatio = onAspectRatio,
+                onThumbnailResult = onThumbnailResult,
                 onCoverError = {
                     coverFailed = true
                     onCoverFailed?.invoke()

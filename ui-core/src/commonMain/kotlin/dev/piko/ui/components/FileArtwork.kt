@@ -298,6 +298,7 @@ fun FileArtwork(
     /** 海报封面中央是否叠加视频播放圆钮；瀑布流默认关闭以免满屏视频重复叠加。 */
     showVideoPlayMark: Boolean = true,
     onAspectRatio: ((Float) -> Unit)? = null,
+    onThumbnailResult: ((String?) -> Unit)? = null,
     onCoverError: (() -> Unit)? = null,
 ) {
     val isEInk = LocalAppearance.current.isEInk
@@ -331,6 +332,7 @@ fun FileArtwork(
                                 blur = PosterSpoilerBlur,
                                 modifier = Modifier.fillMaxSize(),
                                 onAspectRatio = onAspectRatio,
+                                onThumbnailResult = onThumbnailResult,
                                 onError = handleError,
                                 stableId = file.stableId,
                             )
@@ -350,6 +352,7 @@ fun FileArtwork(
                         modifier = coverMod,
                         showBlurIcon = !(file.isVideo && showVideoPlayMark),
                         onAspectRatio = onAspectRatio,
+                        onThumbnailResult = onThumbnailResult,
                         onError = handleError,
                         stableId = file.stableId,
                     )
