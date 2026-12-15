@@ -51,6 +51,8 @@ gh workflow run release.yml -f version=1.6.90     # 发版演练：版本号须�
 
 应用版本号读取环境变量 `PIKO_VERSION_NAME` 与 `PIKO_VERSION_CODE`，本地未设置时自动回退至默认值，无需额外配置。
 
+`leaft/piko` 的 `test.yml` 手动关闭 `desktop` 时构建 Android 通用测试 APK。版本名与文件名包含 Actions 运行序号和重跑次数，文件名另含短提交号。每次新运行与同一次运行内的重跑都会递增 `versionCode`。
+
 ## 与 pikpak-kotlin SDK 的协同
 
 所有网盘协议与流式传输能力均来自 `io.github.nihildigit:pikpak-kotlin`（版本号记录于 `gradle/libs.versions.toml`），由同一作者维护，本机源码通常位于 `../pikpak-kotlin`。

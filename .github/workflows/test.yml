@@ -418,6 +418,17 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
+      - name: Set Android test build version
+        if: needs.changes.outputs.apk_only == 'true'
+        shell: bash
+        run: |
+          version_name="0.2.1-ci.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          # Leave space for reruns while keeping each new run above the previous run.
+          version_code=$((2001 + GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
+          echo "PIKO_VERSION_NAME=$version_name" >> "$GITHUB_ENV"
+          echo "PIKO_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
+          echo "PIKO_TEST_APK=piko-${version_name}-debug-${GITHUB_SHA:0:8}.apk" >> "$GITHUB_ENV"
+
       - name: Build universal Android APK
         if: needs.changes.outputs.apk_only == 'true'
         uses: ./.github/actions/run-gradle
@@ -426,15 +437,23 @@ jobs:
 
       - name: Verify Android APK
         if: needs.changes.outputs.apk_only == 'true'
+        shell: bash
         run: |
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$tools/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$tools/apksigner" verify --print-certs "$apk"
+          package=$("$tools/aapt" dump badging "$apk" | sed -n '/^package: /p')
+          echo "$package"
+          [[ "$package" == *"versionCode='$PIKO_VERSION_CODE'"* ]]
+          [[ "$package" == *"versionName='$PIKO_VERSION_NAME-debug'"* ]]
+          cp "$apk" "$PIKO_TEST_APK"
+          printf 'Android APK `%s` (versionCode `%s`)\n' "$PIKO_TEST_APK" "$PIKO_VERSION_CODE" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Android APK
         if: needs.changes.outputs.apk_only == 'true'
         uses: actions/upload-artifact@v7
         with:
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PIKO_TEST_APK }}
           archive: false
           retention-days: 7
           if-no-files-found: error
