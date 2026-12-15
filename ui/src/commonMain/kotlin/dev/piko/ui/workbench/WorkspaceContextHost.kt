@@ -333,8 +333,8 @@ internal fun WorkspaceContextDialogs(model: WorkspaceViewModel) {
     val hasAddLinkOnTab = context is WorkspaceContext.File && model.hasUncommittedAddLinkOnTab(context.id)
     val hasGalleryOnTab = context is WorkspaceContext.File && model.hasGalleryOnTab(context.id)
     val fileCloseText = when {
-        hasAddLinkOnTab && hasGalleryOnTab -> tr("关闭此标签页将退出瀑布流浏览，并一并放弃当前输入的链接和勾选的文件。", "Closing exits the gallery and discards entered links and selected files.", "このタブを閉じるとギャラリーを終了し、入力したリンクと選択したファイルを破棄します。", "탭을 닫으면 갤러리를 종료하고 입력한 링크와 선택한 파일을 버립니다.", "關閉此分頁將結束瀑布流瀏覽，並一併捨棄目前輸入的連結和勾選的檔案。")
-        hasGalleryOnTab -> tr("将退出瀑布流浏览并关闭此标签页，回到文件列表。", "Exit the gallery, close this tab and return to files.", "ギャラリーを終了してこのタブを閉じ、ファイル一覧に戻ります。", "갤러리를 종료하고 이 탭을 닫아 파일 목록으로 돌아갑니다.", "將結束瀑布流瀏覽並關閉此分頁，返回檔案清單。")
+        hasAddLinkOnTab && hasGalleryOnTab -> tr("关闭此标签页将退出相册模式，并一并放弃当前输入的链接和勾选的文件。", "Closing exits the gallery and discards entered links and selected files.", "このタブを閉じるとギャラリーを終了し、入力したリンクと選択したファイルを破棄します。", "탭을 닫으면 갤러리를 종료하고 입력한 링크와 선택한 파일을 버립니다.", "關閉此分頁將結束相簿模式瀏覽，並一併捨棄目前輸入的連結和勾選的檔案。")
+        hasGalleryOnTab -> tr("将退出相册模式并关闭此标签页，回到文件列表。", "Exit the gallery, close this tab and return to files.", "ギャラリーを終了してこのタブを閉じ、ファイル一覧に戻ります。", "갤러리를 종료하고 이 탭을 닫아 파일 목록으로 돌아갑니다.", "將結束相簿模式瀏覽並關閉此分頁，返回檔案清單。")
         else -> tr("关闭此标签页将一并放弃当前输入的链接和勾选的文件。", "Closing discards entered links and selected files.", "このタブを閉じると入力したリンクと選択したファイルを破棄します。", "탭을 닫으면 입력한 링크와 선택한 파일을 버립니다.", "關閉此分頁將一併捨棄目前輸入的連結和勾選的檔案。")
     }
     PikoDialog(

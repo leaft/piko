@@ -30,12 +30,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.piko.shared.data.GalleryOrder
 import dev.piko.shared.i18n.tr
 import dev.piko.ui.LocalPikoServices
 import dev.piko.ui.platform.LinkAssociation
 import dev.piko.ui.platform.LinkAssociationState
 import dev.piko.ui.platform.LocalPikoPlatform
 import kotlinx.coroutines.launch
+
+private fun squareTitle() = tr("相册模式使用方形图片", "Square photos in album mode", "アルバムで画像を正方形に表示", "앨범에서 사진을 정사각형으로 표시", "相簿模式使用方形圖片")
+private fun feedOrderTitle() = tr("信息流视频排序", "Feed video order", "フィードの動画順", "피드 동영상 순서", "資訊流影片排序")
+private fun feedFullTitle() = tr("信息流默认从头完整播放", "Play full videos from the start in the feed", "フィードで最初から全編を再生", "피드에서 처음부터 전체 재생", "資訊流預設從頭完整播放")
+private fun feedOrderLabel(order: GalleryOrder) = when (order) {
+    GalleryOrder.SPREAD -> tr("随机分散", "Shuffle", "シャッフル", "무작위", "隨機分散")
+    GalleryOrder.NEWEST -> tr("按存入时间，从新到旧", "Newest saved first", "保存日時が新しい順", "최근 저장순", "依存入時間，從新到舊")
+    GalleryOrder.OLDEST -> tr("按存入时间，从旧到新", "Oldest saved first", "保存日時が古い順", "오래된 저장순", "依存入時間，從舊到新")
+}
 
 internal fun replacePlayerWindowTitle(): String = tr(
     "打开新视频时覆盖已有播放窗口",
@@ -129,11 +139,13 @@ internal fun hasBrowseSectionMatches(searchQuery: String): Boolean {
     val matchReplacePlayerWindow = platform.replacePlayerWindow != null && matchesReplacePlayerWindowQuery(searchQuery)
     val matchHwDec = match("硬件解码", "Hardware decoding", "mpv", "hwdec", "ハードウェアデコード", "하드웨어 디코딩", "硬體解碼")
     val matchVideoRenderCompat = platform.videoRenderCompatMode != null && matchesVideoRenderCompatModeQuery(searchQuery)
+    val matchOrder = match(feedOrderTitle(), "时间", "排序", "feed")
+    val matchFull = match(feedFullTitle(), "完整播放", "feed")
     val matchClipAuto = match("信息流自动续播", "Auto-extend feed clips", "clips", "feed", "フィード", "피드 클립", "資訊流自動續播")
-    val matchExitConfirm = match("退出瀑布流与信息流时确认", "Confirm before exiting", "gallery", "clips", "feed", "瀑布流", "信息流", "退出确认", "終了時に確認", "종료 시 확인", "結束時確認")
+    val matchExitConfirm = match("退出相册模式与信息流时确认", "Confirm before exiting", "gallery", "clips", "feed", "相册模式", "信息流", "退出确认", "終了時に確認", "종료 시 확인", "結束時確認")
     return matchParse || matchHeuristic || matchBlur || matchFoldersFirst || matchPerFolderSort ||
-        match(driveFolderSettingsTitle(), launchGalleryTitle(), "gallery", "瀑布流") ||
-        matchPlayQuality || matchResumePlayback || matchReplacePlayerWindow || matchHwDec || matchVideoRenderCompat || matchClipAuto || matchExitConfirm
+        match(squareTitle(), driveFolderSettingsTitle(), launchGalleryTitle(), "gallery", "相册模式") ||
+        matchPlayQuality || matchResumePlayback || matchReplacePlayerWindow || matchHwDec || matchVideoRenderCompat || matchFull || matchOrder || matchClipAuto || matchExitConfirm
 }
 
 @Composable
@@ -206,19 +218,33 @@ internal fun BrowseSettingsSection(
     val galleryPrefs = remember(sessionManager, accountId) {
         accountId?.let(sessionManager::driveGalleryPreferencesFor) ?: flowOf(null)
     }.collectAsStateWithLifecycle(initialValue = null).value
-    val matchFolders = onOpenDriveFolders != null && match(driveFolderSettingsTitle(), "gallery", "瀑布流")
-    val matchLaunchGallery = enableLaunchGallery && accountId != null && match(launchGalleryTitle(), "gallery", "瀑布流")
-    val matchFilesGroup = matchParse || matchHeuristic || matchBlur || matchFoldersFirst || matchPerFolderSort || matchFolders || matchLaunchGallery
+    val matchFolders = onOpenDriveFolders != null && match(driveFolderSettingsTitle(), "gallery", "相册模式")
+    val matchLaunchGallery = enableLaunchGallery && accountId != null && match(launchGalleryTitle(), "gallery", "相册模式")
+    val matchSquare = accountId != null && match(squareTitle())
+    val matchFilesGroup = matchSquare || matchParse || matchHeuristic || matchBlur || matchFoldersFirst || matchPerFolderSort || matchFolders || matchLaunchGallery
 
     val matchPlayQuality = match("播放画质", "Playback quality", "resolution", "再生画質", "재생 화질", "播放畫質")
     val matchResumePlayback = match("续播上次进度", "从头播放", "Resume playback", "start from beginning", "前回の続きから再生", "이어서 재생", "續播上次進度")
     val matchReplacePlayerWindow = platform.replacePlayerWindow != null && matchesReplacePlayerWindowQuery(searchQuery)
     val matchHwDec = match("硬件解码", "Hardware decoding", "mpv", "hwdec", "ハードウェアデコード", "하드웨어 디코딩", "硬體解碼")
     val matchVideoRenderCompat = platform.videoRenderCompatMode != null && matchesVideoRenderCompatModeQuery(searchQuery)
+    val matchOrder = match(feedOrderTitle(), "时间", "排序", "feed")
+    val matchFull = match(feedFullTitle(), "完整播放", "feed")
     val matchClipAuto = match("信息流自动续播", "Auto-extend feed clips", "clips", "feed", "フィード", "피드 클립", "資訊流自動續播")
-    val matchExitConfirm = match("退出瀑布流与信息流时确认", "Confirm before exiting", "gallery", "clips", "feed", "瀑布流", "信息流", "退出确认", "終了時に確認", "종료 시 확인", "結束時確認")
-    val matchPlayGroup = matchPlayQuality || matchResumePlayback || matchReplacePlayerWindow || matchHwDec || matchVideoRenderCompat || matchClipAuto || matchExitConfirm
+    val matchExitConfirm = match("退出相册模式与信息流时确认", "Confirm before exiting", "gallery", "clips", "feed", "相册模式", "信息流", "退出确认", "終了時に確認", "종료 시 확인", "結束時確認")
+    val matchPlayGroup = matchPlayQuality || matchResumePlayback || matchReplacePlayerWindow || matchHwDec || matchVideoRenderCompat || matchFull || matchOrder || matchClipAuto || matchExitConfirm
 
+    var showFeedOrder by remember(accountId) { mutableStateOf(false) }
+    if (showFeedOrder && accountId != null && galleryPrefs != null) {
+        SettingsChoiceDialog(Icons.AutoMirrored.Outlined.Sort, feedOrderTitle(), { showFeedOrder = false }) {
+            GalleryOrder.entries.forEach { order ->
+                SettingsChoiceOption(feedOrderLabel(order), galleryPrefs.clipOrder == order, {
+                    showFeedOrder = false
+                    scope.launch { sessionManager.updateDriveGalleryPreferencesFor(accountId) { it.copy(clipOrder = order) } }
+                })
+            }
+        }
+    }
     if (matchFilesGroup || matchPlayGroup) {
         SettingsSectionBlock(
             section = SettingsSection.Browse,
@@ -229,6 +255,15 @@ internal fun BrowseSettingsSection(
                 SettingsGroup(tr("文件", "Files", "ファイル", "파일", "檔案")) {
                     if (matchFolders && onOpenDriveFolders != null) {
                         SettingsNavigationRow(Icons.Outlined.Folder, driveFolderSettingsTitle(), null, onOpenDriveFolders)
+                    }
+                    if (matchSquare && accountId != null) {
+                        SettingsSwitchRow(
+                            Icons.Outlined.PhotoLibrary, squareTitle(), null, galleryPrefs?.squarePhotos == true,
+                            onCheckedChange = { enabled ->
+                                scope.launch { sessionManager.updateDriveGalleryPreferencesFor(accountId) { it.copy(squarePhotos = enabled) } }
+                            },
+                            enabled = galleryPrefs != null,
+                        )
                     }
                     if (matchLaunchGallery && accountId != null) {
                         SettingsSwitchRow(
@@ -384,6 +419,19 @@ internal fun BrowseSettingsSection(
                             )
                         }
                     }
+                    if (matchOrder && accountId != null && galleryPrefs != null) {
+                        SettingsNavigationRow(Icons.AutoMirrored.Outlined.Sort, feedOrderTitle(),
+                            feedOrderLabel(galleryPrefs.clipOrder), { showFeedOrder = true }, trailingIcon = null)
+                    }
+                    if (matchFull && accountId != null) {
+                        SettingsSwitchRow(
+                            Icons.Outlined.OndemandVideo, feedFullTitle(), null, galleryPrefs?.fullVideos == true,
+                            onCheckedChange = { enabled ->
+                                scope.launch { sessionManager.updateDriveGalleryPreferencesFor(accountId) { it.copy(fullVideos = enabled) } }
+                            },
+                            enabled = galleryPrefs != null,
+                        )
+                    }
                     if (matchClipAuto) {
                         SettingsSwitchRow(
                             icon = Icons.Outlined.SwipeVertical,
@@ -396,19 +444,20 @@ internal fun BrowseSettingsSection(
                                 "30 秒片段播完後自動順延播放目前影片後續內容；關閉後循環播放目前片段",
                             ),
                             checked = isClipAutoExtendEnabled,
+                            enabled = galleryPrefs?.fullVideos != true,
                             onCheckedChange = { scope.launch { sessionManager.setClipAutoExtend(it) } },
                         )
                     }
                     if (matchExitConfirm) {
                         SettingsSwitchRow(
                             icon = Icons.Outlined.Close,
-                            title = tr("退出瀑布流与信息流时确认", "Confirm before exiting Gallery & Clips", "ギャラリーやフィード終了時に確認", "갤러리 및 피드 종료 시 확인", "結束瀑布流與資訊流時確認"),
+                            title = tr("退出相册模式与信息流时确认", "Confirm before exiting Gallery & Clips", "ギャラリーやフィード終了時に確認", "갤러리 및 피드 종료 시 확인", "結束相簿模式與資訊流時確認"),
                             supporting = tr(
-                                "关闭后退出瀑布流或信息流不再弹窗提醒",
+                                "关闭后退出相册模式或信息流不再弹窗提醒",
                                 "Exit Gallery or Clips directly without a confirmation dialog when off",
                                 "オフにすると確認ダイアログなしで直接終了します",
                                 "끄면 확인 창 없이 바로 종료합니다",
-                                "關閉後結束瀑布流或資訊流不再跳出確認視窗",
+                                "關閉後結束相簿模式或資訊流不再跳出確認視窗",
                             ),
                             checked = !skipFeedExitConfirm,
                             onCheckedChange = { confirm -> scope.launch { sessionManager.setSkipFeedExitConfirm(!confirm) } },

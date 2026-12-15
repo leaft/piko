@@ -3,7 +3,7 @@
     <string name="drive_custom_title">檔案外觀</string>
     <string name="drive_custom_mode_list">列表</string>
     <string name="drive_custom_mode_grid">網格</string>
-    <string name="drive_custom_mode_gallery">瀑布流</string>
+    <string name="drive_custom_mode_gallery">相簿模式</string>
     <string name="drive_custom_preview_label">預覽</string>
     <string name="drive_custom_preview_hint">點按預覽區域切換編輯項</string>
     <string name="drive_custom_slot_title_row">標題與標籤</string>

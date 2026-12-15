@@ -82,6 +82,13 @@ internal class GalleryCanvasLayout(private var restoredAnchor: GalleryAnchor? = 
         return GalleryAnchor(placement.fileId, placement.key.ordinal, placement.key.column, -placement.top / placement.height)
     }
 
+    // 只在放置阶段移动吸顶日期，保持同一视口内的槽位列表稳定。
+    fun headingTop(index: Int): Double {
+        val heading = headings.getOrNull(index) ?: return 0.0
+        val next = headings.getOrNull(index + 1)?.top ?: Double.POSITIVE_INFINITY
+        return maxOf(heading.top - scrollOffset, 0.0).coerceAtMost(next - scrollOffset - heading.height)
+    }
+
     fun frame(
         items: List<GalleryLayoutItem>,
         columns: Int,
@@ -128,11 +135,15 @@ internal class GalleryCanvasLayout(private var restoredAnchor: GalleryAnchor? = 
                     next.tileWidth, slot.height,
                 )
             }
-        } + headings.asSequence()
-            .dropWhile { it.top + it.height < scrollOffset }
-            .takeWhile { it.top <= scrollOffset + height }
-            .map { it.copy(top = it.top - scrollOffset) }
-            .toList()
+        } + buildList {
+            val found = headings.binarySearchBy(scrollOffset) { it.top }
+            val active = if (found >= 0) found else -found - 2
+            for (index in active.coerceAtLeast(0) until headings.size) {
+                val item = headings[index]
+                if (item.top > scrollOffset + height) break
+                add(item.copy(top = headingTop(index)))
+            }
+        }
         return lastFrame
     }
 

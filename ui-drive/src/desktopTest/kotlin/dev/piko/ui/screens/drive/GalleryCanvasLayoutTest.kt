@@ -8,6 +8,20 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class GalleryCanvasLayoutTest {
+    @Test fun dateSticksAndNextDatePushesItAway() {
+        val layout = GalleryCanvasLayout()
+        val photos = List(20) { GalleryLayoutItem("$it", GalleryShape.Square, if (it < 2) "a" else "b") }
+        fun headings() = layout.frame(photos, 1, 100.0, 180.0, 0.0, headingHeight = 30.0).filter { it.dateHeading != null }
+        headings()
+        layout.scrollBy(120.0)
+        assertEquals(0.0, headings().first().top)
+        layout.scrollBy(95.0)
+        assertEquals(listOf(-15.0, 15.0), headings().map { it.top })
+        layout.scrollBy(30.0)
+        assertEquals("b", headings().single().dateHeading)
+        assertEquals(0.0, headings().single().top)
+    }
+
     private fun items(count: Int, mixed: Boolean = false) = List(count) {
         GalleryLayoutItem("video-$it", if (mixed) GalleryShape.entries[it % 3] else GalleryShape.Landscape)
     }

@@ -432,7 +432,7 @@
     <string name="text_delete_permanently">永久刪除</string>
     <string name="text_close_search">關閉搜尋</string>
     <string name="text_exit_selection">退出多選</string>
-    <string name="text_masonry">瀑布流</string>
+    <string name="text_masonry">相簿模式</string>
     <string name="text_sort_each_folder_separately">各資料夾獨立排序</string>
     <string name="text_all_types">全部類型</string>
     <string name="text_multiple_locations">多個位置</string>
@@ -937,15 +937,15 @@
     <string name="text_delete_all_playback_history_including_official_apps_this_cannot_be_undone">將刪除所有播放記錄，官方用戶端也會同步清空，且無法還原。</string>
     <string name="text_clear_all">清空</string>
     <string name="text_return_to_original_folder">返回原目錄</string>
-    <string name="text_close_gallery">關閉瀑布流？</string>
-    <string name="text_closing_exits_the_gallery_and_clears_browsing_progress">關閉後將離開瀑布流並清空目前的瀏覽進度。</string>
+    <string name="text_close_gallery">關閉相簿模式？</string>
+    <string name="text_closing_exits_the_gallery_and_clears_browsing_progress">關閉後將離開相簿模式並清空目前的瀏覽進度。</string>
     <string name="text_extraction_started">已開始解壓縮</string>
     <string name="text_archive_undo_started">已開始取消歸檔</string>
     <string name="text_archiving_started">已開始歸檔</string>
     <string name="text_proxy_address_unavailable_for_external_player">無法為外部播放器取得本機代理位址</string>
     <string name="text_unable_to_open_in_external_player">無法使用外部播放器開啟</string>
     <string name="text_the_archive_changed_select_again_from_the_current_list">所在壓縮檔已變更，請從目前清單重新選擇。</string>
-    <string name="text_gallery_of_selected_videos">以瀑布流瀏覽所選影片</string>
+    <string name="text_gallery_of_selected_videos">以相簿模式瀏覽所選影片</string>
     <string name="text_feed_of_selected_videos">以資訊流瀏覽所選影片</string>
     <string name="text_do_not_save_this_item">不儲存此項目</string>
     <string name="text_do_not_save">不儲存</string>
@@ -1215,7 +1215,7 @@
     <string name="text_opened_from_feed">從資訊流開啟：</string>
     <string name="text_search_current_folder">搜尋目前的資料夾</string>
     <string name="text_clear_search">清除搜尋詞</string>
-    <string name="text_close_gallery_alt">關閉瀑布流</string>
+    <string name="text_close_gallery_alt">關閉相簿模式</string>
     <string name="text_jump_to_section">跳至分區</string>
     <string name="text_scan_stopped_results_incomplete">掃描已停止，結果不完整</string>
     <string name="text_scan_limit_reached_results_incomplete">已達掃描上限，結果不完整</string>
@@ -1310,8 +1310,8 @@
     <string name="text_import_draft">匯入草稿</string>
     <string name="text_unable_to_close_tab">無法關閉分頁</string>
     <string name="text_unsaved_drafts_and_duplicate_results_will_be_discarded_and_scans_stopped_sub">未提交的草稿與重複檔案搜尋結果將不再保留，掃描也會停止。已提交的任務會繼續執行。</string>
-    <string name="text_closing_exits_the_gallery_and_discards_entered_links_and_selected_files">關閉此分頁將結束瀑布流瀏覽，並一併捨棄目前輸入的連結與勾選的檔案。</string>
-    <string name="text_exit_the_gallery_close_this_tab_and_return_to_files">將結束瀑布流瀏覽並關閉此分頁，返回檔案清單。</string>
+    <string name="text_closing_exits_the_gallery_and_discards_entered_links_and_selected_files">關閉此分頁將結束相簿模式瀏覽，並一併捨棄目前輸入的連結與勾選的檔案。</string>
+    <string name="text_exit_the_gallery_close_this_tab_and_return_to_files">將結束相簿模式瀏覽並關閉此分頁，返回檔案清單。</string>
     <string name="text_closing_discards_entered_links_and_selected_files">關閉此分頁將一併捨棄目前輸入的連結與勾選的檔案。</string>
     <string name="text_close_tab_alt">關閉分頁？</string>
     <string name="text_close_duplicate_search">關閉重複檔案搜尋？</string>
@@ -1353,7 +1353,7 @@
     <string name="text_complete_current_path_segment">在位址列補齊目前的路徑區段</string>
     <string name="text_remove_selected_recent_entry">刪除位址列中選取的最近記錄</string>
     <string name="text_expand_or_collapse_folder_map">展開或收合目錄圖</string>
-    <string name="text_zoom_views_step_through_list_and_three_poster_sizes_resize_gallery_tiles">縮放檢視：切換清單與網格尺寸，或調整瀑布流縮圖大小</string>
+    <string name="text_zoom_views_step_through_list_and_three_poster_sizes_resize_gallery_tiles">縮放檢視：切換清單與網格尺寸，或調整相簿模式縮圖大小</string>
     <string name="text_move_selected_items_to_trash">將所選項目移至資源回收筒</string>
     <string name="text_enter_or_f2">Enter 或 F2</string>
     <string name="text_rename_batch_rename_multiple_selections">重新命名（多選時為批次重新命名）</string>

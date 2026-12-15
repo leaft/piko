@@ -518,7 +518,7 @@ internal fun ViewSwitcher(
         Box {
             TooltipBox(
                 positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
-                tooltip = { PlainTooltip { Text(if (galleryShown) tr("瀑布流尺寸：${tileSize.label}", "Gallery size: ${tileSize.label}", "ギャラリーのサイズ：${tileSize.label}", "갤러리 크기: ${tileSize.label}", "瀑布流尺寸：${tileSize.label}") else tr("视图：${viewMode.label}", "View: ${viewMode.label}", "表示：${viewMode.label}", "보기: ${viewMode.label}", "檢視：${viewMode.label}")) } },
+                tooltip = { PlainTooltip { Text(if (galleryShown) tr("相册模式尺寸：${tileSize.label}", "Gallery size: ${tileSize.label}", "ギャラリーのサイズ：${tileSize.label}", "갤러리 크기: ${tileSize.label}", "相簿模式尺寸：${tileSize.label}") else tr("视图：${viewMode.label}", "View: ${viewMode.label}", "表示：${viewMode.label}", "보기: ${viewMode.label}", "檢視：${viewMode.label}")) } },
                 state = rememberTooltipState(),
             ) {
                 OutlinedToggleButton(
@@ -531,7 +531,7 @@ internal fun ViewSwitcher(
                 ) {
                     Icon(
                         if (galleryShown) Icons.Filled.PhotoLibrary else viewMode.icon(selected = true),
-                        contentDescription = if (galleryShown) tr("瀑布流尺寸：${tileSize.label}", "Gallery size: ${tileSize.label}", "ギャラリーのサイズ：${tileSize.label}", "갤러리 크기: ${tileSize.label}", "瀑布流尺寸：${tileSize.label}") else tr("视图：${viewMode.label}", "View: ${viewMode.label}", "表示：${viewMode.label}", "보기: ${viewMode.label}", "檢視：${viewMode.label}"),
+                        contentDescription = if (galleryShown) tr("相册模式尺寸：${tileSize.label}", "Gallery size: ${tileSize.label}", "ギャラリーのサイズ：${tileSize.label}", "갤러리 크기: ${tileSize.label}", "相簿模式尺寸：${tileSize.label}") else tr("视图：${viewMode.label}", "View: ${viewMode.label}", "表示：${viewMode.label}", "보기: ${viewMode.label}", "檢視：${viewMode.label}"),
                         modifier = Modifier.size(18.dp),
                     )
                     Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -690,7 +690,7 @@ internal fun viewOverflowActions(
             { onTileSizeChange(size) }, checked = size == tileSize))
     }
     onGalleryShownChange?.let { change ->
-        add(SheetAction(Icons.Outlined.PhotoLibrary, tr("瀑布流", "Gallery", "ギャラリー", "갤러리", "瀑布流"),
+        add(SheetAction(Icons.Outlined.PhotoLibrary, tr("相册模式", "Album mode", "アルバムモード", "앨범 모드", "相簿模式"),
             { change(!galleryShown) }, checked = galleryShown))
     }
     onFeedShownChange?.let { change ->

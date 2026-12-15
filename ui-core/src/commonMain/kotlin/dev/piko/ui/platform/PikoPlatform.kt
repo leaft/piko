@@ -389,6 +389,7 @@ fun interface ExternalVideoPlayer {
 
 /** 片段下载面板与随机片段里的画面预览：一个缓存小、不自动播放的播放后端，加上它的画面表面。 */
 interface VideoPreviewSupport {
+    val deferSurfaceResize: Boolean get() = false
     /**
      * 返回的后端由调用方在离开组合时 release。
      *

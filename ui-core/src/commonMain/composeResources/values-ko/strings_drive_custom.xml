@@ -3,7 +3,7 @@
     <string name="drive_custom_title">파일 모양</string>
     <string name="drive_custom_mode_list">목록</string>
     <string name="drive_custom_mode_grid">격자</string>
-    <string name="drive_custom_mode_gallery">갤러리</string>
+    <string name="drive_custom_mode_gallery">앨범 모드</string>
     <string name="drive_custom_preview_label">미리보기</string>
     <string name="drive_custom_preview_hint">미리보기 영역을 탭하여 편집</string>
     <string name="drive_custom_slot_title_row">제목 및 태그</string>

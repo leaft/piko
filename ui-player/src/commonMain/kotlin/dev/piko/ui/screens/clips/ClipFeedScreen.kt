@@ -367,7 +367,6 @@ private fun ClipPager(
     val boostSpeed by preferences.playerBoostSpeedFlow.collectAsState(initial = PlayerGestureDefaults.BOOST_SPEED)
     val seekStepSeconds by preferences.playerSeekStepSecondsFlow.collectAsState(initial = PlayerGestureDefaults.SEEK_STEP_SECONDS)
     val clipAutoExtend by preferences.clipAutoExtendFlow.collectAsState(initial = true)
-    val latestAutoExtend by rememberUpdatedState(clipAutoExtend)
     val autoAdvance = session.autoAdvance
     val latestAutoAdvance by rememberUpdatedState(autoAdvance)
     val effectiveSeekStepSeconds = if (layoutPrefs.effectiveDoubleTapSeekSeconds != DEFAULT_DOUBLE_TAP_SEEK_SECONDS) {
@@ -442,6 +441,7 @@ private fun ClipPager(
     val latestSettled by rememberUpdatedState(settled)
     // 停在等待页上时为 null
     val current = clips.getOrNull(settled)
+    val latestAutoExtend by rememberUpdatedState(clipAutoExtend && current?.fullVideo != true)
     fun slotOf(page: Int) = page % POOL_SIZE
     val currentPlayer = players[slotOf(settled)]
 
@@ -536,7 +536,7 @@ private fun ClipPager(
             maxWindowLengths[slot] = prepared.maxWindowMs
             val maxRem = maxPlayableLength(slot, clip, prepared.clipStartMs)
             val savedLength = if (latestAutoAdvance || !latestAutoExtend) CLIP_LENGTH_MS else (rememberedLengths[clip] ?: CLIP_LENGTH_MS)
-            val initialLength = savedLength.coerceAtMost(maxRem)
+            val initialLength = if (clip.fullVideo) maxRem else savedLength.coerceAtMost(maxRem)
             clipLengths[slot] = initialLength
             val rawSaved = (rememberedPositions[clip] ?: 0L).coerceIn(0L, initialLength)
             val resumeOffset = if (initialLength >= maxRem && rawSaved >= initialLength - REPLAY_WITHIN_MS) 0L else rawSaved
@@ -727,6 +727,12 @@ private fun ClipPager(
         }
         // 翻回看过的一段，它停在哪里就从哪里接着；已经快放完了就从头再放，免得一翻回来就被自动翻走
         val slot = slotOf(settled)
+        if (current.fullVideo) launch {
+            snapshotFlow { if (rendered[slot] == current) currentPlayer.durationMillis else 0L }
+                .collect { duration ->
+                    if (duration > 0L && loaded[slot] == current) clipLengths[slot] = duration
+                }
+        }
         val start = startOnPlayer[slot]
         val end = start + clipLengths[slot]
         // 只看出过首帧的：刚装上的，位置读数可能还是这个播放器上一段的。放到了切片末尾的也从头来，
@@ -1057,7 +1063,7 @@ private fun ClipPager(
             // 还没被界面线程确认时再改一次，渲染线程会握着锁空转，界面线程随之卡死（MpvSurfaceRing 的
             // ack_retired_buffers）。区域本身在变（侧栏展开的动画、拖宽、窗口缩放）时，停稳一会儿才交给表面
             var surfaceSize by remember { mutableStateOf(DpSize(maxWidth, maxHeight)) }
-            LaunchedEffect(maxWidth, maxHeight) {
+            if (videoPreview.deferSurfaceResize) LaunchedEffect(maxWidth, maxHeight) {
                 delay(SURFACE_RESIZE_SETTLE)
                 surfaceSize = DpSize(maxWidth, maxHeight)
             }
@@ -1075,7 +1081,7 @@ private fun ClipPager(
                             .graphicsLayer {
                                 // 在绘制阶段走 GPU RenderNode 硬件层矩阵平移，滑动中零 Layout 重测、不触发 AndroidView 重新 layout；
                                 // 完全移出视口外的播放器置透明以跳过 3 层全屏大纹理混合 Overdraw
-                                val pages = if (page == null) 2f else page - pagerState.currentPage - pagerState.currentPageOffsetFraction
+                                val pages = if (page == null) 2f else clipPageOffset(page, pagerState.currentPage, pagerState.currentPageOffsetFraction, pagerState.isScrollInProgress)
                                 translationY = pages * size.height
                                 alpha = if (abs(pages) >= 1.05f) 0f else 1f
                             },
@@ -1092,7 +1098,7 @@ private fun ClipPager(
                             LaunchedEffect(player, fills) { player.setAspectRatio(if (fills) PlayerAspectRatio.Crop else PlayerAspectRatio.Fit) }
                         }
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            videoPreview.Surface(player, Modifier.requiredSize(surfaceSize))
+                            videoPreview.Surface(player, if (videoPreview.deferSurfaceResize) Modifier.requiredSize(surfaceSize) else Modifier.fillMaxSize())
                         }
                     }
                 }
@@ -1518,3 +1524,6 @@ private const val PAUSED_MARK_ENTER_SCALE = 1.3f
 private const val BURST_TILT = 15f
 
 private const val TAG = "Clips"
+
+internal fun clipPageOffset(page: Int, current: Int, fraction: Float, scrolling: Boolean): Float =
+    (page - current).toFloat() - if (scrolling) fraction else 0f

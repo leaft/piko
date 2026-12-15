@@ -3,7 +3,7 @@
     <string name="drive_custom_title">ファイル外観</string>
     <string name="drive_custom_mode_list">リスト</string>
     <string name="drive_custom_mode_grid">グリッド</string>
-    <string name="drive_custom_mode_gallery">ギャラリー</string>
+    <string name="drive_custom_mode_gallery">アルバムモード</string>
     <string name="drive_custom_preview_label">プレビュー</string>
     <string name="drive_custom_preview_hint">プレビュー内の要素をタップして編集</string>
     <string name="drive_custom_slot_title_row">タイトルとタグ</string>

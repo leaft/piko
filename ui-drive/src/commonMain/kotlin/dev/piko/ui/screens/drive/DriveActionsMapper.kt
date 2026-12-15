@@ -84,9 +84,9 @@ internal fun selectedGalleryLabelOf(files: List<FileStat>, galleryShowImages: Bo
     val hasVideo = files.any { it.isPlayableVideo() }
     val hasImage = galleryShowImages && files.any { !it.isPlayableVideo() && it.isPreviewableImage() }
     return when {
-        hasVideo && hasImage -> tr("以瀑布流浏览所选媒体", "Browse selected media in gallery", "選択したメディアをギャラリーで表示", "선택한 미디어를 갤러리에서 보기", "以瀑布流瀏覽所選媒體")
-        hasImage -> tr("以瀑布流浏览所选图片", "Browse selected images in gallery", "選択した画像をギャラリーで表示", "선택한 이미지를 갤러리에서 보기", "以瀑布流瀏覽所選圖片")
-        else -> tr("以瀑布流浏览所选视频", "Browse selected videos in gallery", "選択した動画をギャラリーで表示", "선택한 동영상을 갤러리에서 보기", "以瀑布流瀏覽所選影片")
+        hasVideo && hasImage -> tr("以相册模式浏览所选媒体", "Browse selected media in gallery", "選択したメディアをギャラリーで表示", "선택한 미디어를 갤러리에서 보기", "以相簿模式瀏覽所選媒體")
+        hasImage -> tr("以相册模式浏览所选图片", "Browse selected images in gallery", "選択した画像をギャラリーで表示", "선택한 이미지를 갤러리에서 보기", "以相簿模式瀏覽所選圖片")
+        else -> tr("以相册模式浏览所选视频", "Browse selected videos in gallery", "選択した動画をギャラリーで表示", "선택한 동영상을 갤러리에서 보기", "以相簿模式瀏覽所選影片")
     }
 }
 
@@ -232,7 +232,7 @@ internal fun buildVirtualFolderActions(
     add(
         SheetAction(
             Icons.Outlined.PhotoLibrary,
-            tr("以瀑布流浏览", "Browse in gallery", "ギャラリーで表示", "갤러리에서 보기", "以瀑布流瀏覽"),
+            tr("以相册模式浏览", "Browse in gallery", "ギャラリーで表示", "갤러리에서 보기", "以相簿模式瀏覽"),
             { intents.onOpenFolderInGallery(file) },
             group = ActionGroup.Open,
         ),
@@ -462,7 +462,7 @@ internal fun buildDriveOperations(
                 add(
                     SheetAction(
                         Icons.Outlined.PhotoLibrary,
-                        tr("以瀑布流浏览", "Browse in gallery", "ギャラリーで表示", "갤러리에서 보기", "以瀑布流瀏覽"),
+                        tr("以相册模式浏览", "Browse in gallery", "ギャラリーで表示", "갤러리에서 보기", "以相簿模式瀏覽"),
                         { intents.onOpenFolderInGallery(file) },
                         group = ActionGroup.Open,
                     ),
@@ -624,7 +624,7 @@ internal fun buildDriveBackgroundActions(
         add(
             SheetAction(
                 if (galleryActive) Icons.Filled.PhotoLibrary else Icons.Outlined.PhotoLibrary,
-                tr("瀑布流", "Gallery", "ギャラリー", "갤러리", "瀑布流"),
+                tr("相册模式", "Album mode", "アルバムモード", "앨범 모드", "相簿模式"),
                 { onToggleGallery(!galleryActive) },
                 group = ActionGroup.View,
                 checked = galleryActive,

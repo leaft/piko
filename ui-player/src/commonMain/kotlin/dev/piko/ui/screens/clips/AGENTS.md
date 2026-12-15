@@ -1,6 +1,10 @@
 # 信息流
 
-信息流以竖向翻页短视频形态随机抽取片中 `30 秒` 片段供快速浏览探索。未处于多选模式时，抽取范围为**打开瞬间网盘页当前目录及其全部子目录**中的正片视频（进入其他子目录浏览不会篡改已打开信息流的作用域）；在多选模式下点击信息流入口打开时，则仅抽取所选的那批视频，不展开所选文件夹，且临时选中范围不读写普通文件夹的持久化队列。核心会话、切片校准与流调度位于 `shared/.../shared/state/ClipFeedSession.kt`、`ClipStreams.kt`、`ClipFeedSelection.kt` 以及 `shared/.../shared/media/PreparedClip.kt`、`TsTimestamps.kt`、`ClipCache.kt`。
+信息流默认以竖向翻页短视频形态随机抽取片中 `30 秒` 片段供快速浏览探索。未处于多选模式时，抽取范围为**打开瞬间网盘页当前目录及其全部子目录**中的正片视频（进入其他子目录浏览不会篡改已打开信息流的作用域）；在多选模式下点击信息流入口打开时，则仅抽取所选的那批视频，不展开所选文件夹，且临时选中范围不读写普通文件夹的持久化队列。核心会话、切片校准与流调度位于 `shared/.../shared/state/ClipFeedSession.kt`、`ClipStreams.kt`、`ClipFeedSelection.kt` 以及 `shared/.../shared/media/PreparedClip.kt`、`TsTimestamps.kt`、`ClipCache.kt`。
+
+账号级 `DriveGalleryPreferences` 在打开时读取。`clipOrder` 默认沿用分散算法，按存入时间时等发现结束后排序、按内容去重并循环，仅按顺序发布连续就绪的视频，失败在原位重试。`fullVideos` 默认关闭，开启后从头使用本地文件或原画代理，跳过有界切片和分段续播。只有默认分散短片模式复用持久化的片段队列。
+
+画面表面默认跟随容器实时更新尺寸，桌面 D3D11 通过 `deferSurfaceResize` 延迟调整。翻页停下后画面平移不保留滑动偏移。
 
 ## 容器形态、挂起与定位返回
 

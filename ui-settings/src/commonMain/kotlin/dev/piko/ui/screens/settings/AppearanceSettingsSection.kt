@@ -105,7 +105,7 @@ internal fun hasCustomizeSectionMatches(searchQuery: String): Boolean {
     val matchDriveAppearance = matchesSettingsQuery(
         searchQuery,
         "自定义", "Customize", "カスタマイズ", "사용자 지정", "自訂", "文件外观", "File appearance",
-        "card", "grid", "list", "gallery", "列表", "网格", "瀑布流", "角标", "文件夹样式", "ファイル外観", "파일 모양", "檔案外觀",
+        "card", "grid", "list", "gallery", "列表", "网格", "相册模式", "角标", "文件夹样式", "ファイル外観", "파일 모양", "檔案外觀",
     )
     val matchPlayerCustom = matchesSettingsQuery(
         searchQuery,
@@ -366,7 +366,7 @@ internal fun CustomizeSettingsSection(
     val matchDriveAppearance = matchesSettingsQuery(
         searchQuery,
         "自定义", "Customize", "カスタマイズ", "사용자 지정", "自訂", "文件外观", "File appearance",
-        "card", "grid", "list", "gallery", "列表", "网格", "瀑布流", "角标", "文件夹样式", "ファイル外観", "파일 모양", "檔案外觀",
+        "card", "grid", "list", "gallery", "列表", "网格", "相册模式", "角标", "文件夹样式", "ファイル外観", "파일 모양", "檔案外觀",
     )
     val matchPlayerCustom = matchesSettingsQuery(
         searchQuery,
@@ -385,11 +385,11 @@ internal fun CustomizeSettingsSection(
                         icon = Icons.Outlined.GridView,
                         title = tr("文件外观", "File appearance", "ファイル外観", "파일 모양", "檔案外觀"),
                         supporting = tr(
-                            "列表、网格与瀑布流的文件夹样式、角标与详情字段",
+                            "列表、网格与相册模式的文件夹样式、角标与详情字段",
                             "Folder style, corner badges, and detail fields across views",
                             "リスト、グリッド、ギャラリーのフォルダー外観とバッジ",
                             "목록, 격자, 갤러리의 폴더 스타일, 배지 및 상세 필드",
-                            "清單、網格與瀑布流的資料夾樣式、角標與詳情欄位",
+                            "清單、網格與相簿模式的資料夾樣式、角標與詳情欄位",
                         ),
                         onClick = onOpenDriveAppearanceCustomization,
                     )

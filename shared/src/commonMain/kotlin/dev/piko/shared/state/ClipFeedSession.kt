@@ -36,6 +36,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
+import dev.piko.shared.data.GalleryOrder
 import kotlinx.serialization.Transient
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -53,6 +55,7 @@ data class Clip(
     val startMs: Long,
     /** 整个视频的时长，界面据此标出片段在全片中的位置。 */
     val videoDurationMs: Long,
+    val fullVideo: Boolean = false,
     // Equal time ranges still need separate stream/player lifetimes. This identity is not persisted.
     @Transient val occurrence: Long = Random.nextLong(),
 ) {
@@ -93,9 +96,14 @@ class ClipFeedSession(
     val scopeLabel: String get() = selectedVideoCount?.let { tr("已选 $it 个视频", "Selected ${enCount(it, "video", "videos")}", "$it 件の動画を選択", "동영상 ${it}개 선택됨", "已選 $it 部影片") } ?: root?.localizedName.orEmpty()
 
     private var selectedIds: Set<String>? = null
+    private var openToken = 0L
     private var generation by mutableStateOf(0L)
     val scopeVersion: Long get() = generation
     private var openingScope = false
+    private var order = GalleryOrder.SPREAD
+    private var fullVideos = false
+    private var chronological = emptyList<FileStat>()
+    private var nextVideo = 0
     private var fillRequested = false
     private val preparedUpcoming = HashSet<Clip>()
 
@@ -294,10 +302,14 @@ class ClipFeedSession(
     suspend fun open(path: List<PikoPathBreadcrumb>, selected: List<FileStat>? = null) {
         val folder = path.lastOrNull() ?: return
         val owner = clients.currentClient.value?.account ?: return
+        val token = ++openToken
+        val options = audioPreferences?.driveGalleryPreferencesFor(owner)?.first()
+        if (token != openToken || clients.currentClient.value?.account != owner) return
         val selection = selected?.filter { it.isDiscoverableVideo() }?.distinctBy { it.id }?.toList()
         val ids = selection?.mapTo(HashSet()) { it.id }
         rootPath = path.toList()
-        if (account == owner && root?.id == folder.id && selectedIds == ids && (clips.isNotEmpty() || upcoming.isNotEmpty() || isCollecting)) return
+        if (order == (options?.clipOrder ?: GalleryOrder.SPREAD) && fullVideos == (options?.fullVideos == true) &&
+            account == owner && root?.id == folder.id && selectedIds == ids && (clips.isNotEmpty() || upcoming.isNotEmpty() || isCollecting)) return
         val request = ++generation
         openingScope = true
         collectJob?.cancel()
@@ -323,13 +335,17 @@ class ClipFeedSession(
         verified.clear()
         untranscoded.clear()
         listedFiles.clear()
+        order = options?.clipOrder ?: GalleryOrder.SPREAD
+        fullVideos = options?.fullVideos == true
+        chronological = emptyList()
+        nextVideo = 0
         account = owner
         root = folder
         selectedIds = ids
         selectedVideoCount = selection?.size
         clips = emptyList()
         upcoming = emptyList()
-        val saved = if (selection == null) load(owner, folder.id) else null
+        val saved = if (selection == null && order == GalleryOrder.SPREAD && !fullVideos) load(owner, folder.id) else null
         if (request != generation) return
         // 存下的目录与上级只补索引的空缺，这一轮遍历列到的会盖掉它们
         if (saved != null) driveRepo.seedFolders(saved.folders, saved.parents)
@@ -375,6 +391,7 @@ class ClipFeedSession(
      * 跳去网盘看一个文件时信息流只是挂起，不调这个，队列与看到哪一段都留着。
      */
     fun close() {
+        openToken++
         generation++
         openingScope = false
         collectJob?.cancel()
@@ -386,6 +403,7 @@ class ClipFeedSession(
         save(immediately = true)
         streams.closeAll()
         preparedUpcoming.clear()
+        chronological = emptyList()
         root = null
         selectedIds = null
         selectedVideoCount = null
@@ -438,7 +456,7 @@ class ClipFeedSession(
     private fun publishPrepared() {
         // Other content may bypass a slow prepare, but ranges of one content keep their planned order.
         val blocked = HashSet<String>()
-        val ready = upcoming.filter { pending ->
+        val ready = if (order != GalleryOrder.SPREAD) upcoming.takeWhile { it in preparedUpcoming } else upcoming.filter { pending ->
             val content = contentKey(pending.fileId)
             if (pending !in preparedUpcoming) {
                 blocked += content
@@ -464,6 +482,7 @@ class ClipFeedSession(
      */
     fun drop(clip: Clip) {
         if (openingScope || clip !in upcoming) return
+        val failedIndex = upcoming.indexOf(clip)
         upcoming = upcoming - clip
         preparedUpcoming -= clip
         if (failedOnce.add(clip.fileId)) {
@@ -472,7 +491,12 @@ class ClipFeedSession(
             val retry = clip.copy(occurrence = Random.nextLong())
             val failedContent = contentKey(clip.fileId)
             val nextSame = upcoming.indexOfFirst { contentKey(it.fileId) == failedContent }
-            upcoming = if (nextSame < 0) upcoming + retry else upcoming.toMutableList().apply { add(nextSame, retry) }
+            val retryIndex = when {
+                order != GalleryOrder.SPREAD -> failedIndex
+                nextSame < 0 -> upcoming.size
+                else -> nextSame
+            }
+            upcoming = upcoming.toMutableList().apply { add(retryIndex, retry) }
         } else {
             PikoLog.w(TAG, "Clip stream failed twice; rejecting ${logFile(clip.fileId, clip.name)} for ${REJECT_TTL_MS / 3_600_000}h (startMs=${clip.startMs})")
             rejected[clip.fileId] = Clock.System.now().toEpochMilliseconds()
@@ -581,7 +605,7 @@ class ClipFeedSession(
      * 缺失项按 [VERIFY_BATCH] 合并为单次批量探测；只探测挑中的，不在遍历时把整个文件夹都查一遍。
      */
     private fun fillAhead() {
-        if (openingScope || root == null) return
+        if (openingScope || root == null || (isCollecting && order != GalleryOrder.SPREAD)) return
         fillRequested = true
         if (fillJob?.isActive == true) return
         val request = generation
@@ -590,13 +614,31 @@ class ClipFeedSession(
             try {
                 do {
                     fillRequested = false
+                    if (order != GalleryOrder.SPREAD && chronological.isEmpty() && pool.isNotEmpty()) {
+                        val candidates = pool.toList()
+                        val sort = order
+                        val sorted = withContext(Dispatchers.Default) {
+                            driveRepo.sortBySavedTime(candidates, sort).second.distinctBy { it.clipContentKey() }
+                        }
+                        if (request != generation) return@launch
+                        chronological = sorted
+                    }
                     while (true) {
                         val readyAhead = (clips.size - 1 - furthestIndex) + upcoming.size
                         val missing = KEPT_AROUND - readyAhead
                         if (missing <= 0) break
                         fun candidateOf(clip: Clip) = pooled(clip.fileId)?.let(::feedCandidate)
                             ?: FeedCandidate(clip.fileId, clip.parentId, "id:${clip.fileId}", "id:${clip.fileId}", clip.parentId == root?.id)
-                        val picks = selectFeedCandidates(
+                        val picks = if (order != GalleryOrder.SPREAD) {
+                            val selected = mutableListOf<FeedCandidate>()
+                            var remaining = chronological.size
+                            while (remaining-- > 0 && selected.size < minOf(missing, VERIFY_BATCH)) {
+                                val file = chronological[nextVideo]
+                                nextVideo = (nextVideo + 1) % chronological.size
+                                if (file.id !in rejected) selected += feedCandidate(file)
+                            }
+                            selected
+                        } else selectFeedCandidates(
                             pool = pool.filter { it.id !in rejected }.map(::feedCandidate),
                             queued = (clips.drop(furthestIndex + 1) + upcoming).map(::candidateOf),
                             // 只看得到最近这些：避开最近放过的至多 50 段，文件夹与作品的热度看得更短
@@ -623,7 +665,7 @@ class ClipFeedSession(
                         if (request != generation) return@launch
                         // 查过之后池里的那份才带着时长；量出来太短的（多是样片、花絮）从此不挑
                         val (checked, tooShort) = probeResult.entries.mapNotNull { (id, transcode) -> pooled(id)?.let { it to transcode } }
-                            .partition { (file, _) -> file.durationMs() >= MIN_DURATION_MS || pool.size == 1 }
+                            .partition { (file, _) -> fullVideos || order != GalleryOrder.SPREAD || file.durationMs() >= MIN_DURATION_MS || pool.size == 1 }
                         tooShort.forEach { (file, _) -> rejected[file.id] = Clock.System.now().toEpochMilliseconds() }
                         if (probeResult.probedCount > 0 || tooShort.isNotEmpty()) {
                             PikoLog.d(
@@ -645,7 +687,7 @@ class ClipFeedSession(
                         // 手上的段快见底时照收：大半没有转码的文件夹里，等把候选查到只剩原画要几十秒，
                         // 其间一段一段地挤出有转码的，翻不了几下就停在等待页（2026-09-28，170 个候选查出 1 个）
                         val lowOnClips = readyAhead < LOW_ON_CLIPS
-                        val added = checked.filter { lowOnClips || it.second != Transcode.JustFoundMissing }.map { clipOf(it.first) }
+                        val added = checked.filter { order != GalleryOrder.SPREAD || lowOnClips || it.second != Transcode.JustFoundMissing }.map { clipOf(it.first) }
                         if (added.isNotEmpty()) {
                             added.forEach {
                                 val key = contentKey(it.fileId)
@@ -757,6 +799,7 @@ class ClipFeedSession(
      */
     private fun clipOf(file: FileStat): Clip {
         val durationMs = file.durationMs()
+        if (fullVideos) return Clip(file.id, file.name, file.parentId, 0L, durationMs, fullVideo = true)
         val key = file.clipContentKey()
         val recentStarts = (clips + upcoming)
             .filter { contentKey(it.fileId) == key }
@@ -771,7 +814,7 @@ class ClipFeedSession(
      * 存的是写那一刻的样子，不是叫存时的；[immediately] 时是叫存时的，[close] 接着就要清空队列。
      */
     private fun save(immediately: Boolean = false) {
-        if (selectedIds != null) return
+        if (selectedIds != null || order != GalleryOrder.SPREAD || fullVideos) return
         val store = cacheStore ?: return
         val folder = root ?: return
         val owner = account ?: return
@@ -947,7 +990,7 @@ class ClipFeedSession(
      * 归档条目例外：它们存自磁力解析，本来就没有时长，挑中后在探测阶段一并补齐时长，见 [probeBatch]。
      */
     private fun FileStat.isClipCandidate(): Boolean =
-        isPlayableVideo() && !isUploading && (dev.piko.shared.data.LocalLocation.isLocal(id) || (isVaulted && durationMs().let { it <= 0L || it >= MIN_DURATION_MS }) || durationMs() >= MIN_DURATION_MS)
+        isPlayableVideo() && !isUploading && (fullVideos || order != GalleryOrder.SPREAD || dev.piko.shared.data.LocalLocation.isLocal(id) || (isVaulted && durationMs().let { it <= 0L || it >= MIN_DURATION_MS }) || durationMs() >= MIN_DURATION_MS)
 
     private fun FileStat.durationMs(): Long =
         ((params["duration"]?.toDoubleOrNull() ?: 0.0) * 1000).toLong().takeIf { it > 0L }

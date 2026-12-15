@@ -67,6 +67,19 @@ class PikPakPlaybackProxySmokeTest {
     }
 
     @Test
+    fun fullVideoUsesOriginalThroughTheLastByte() = runBlocking {
+        val origin = FakePikPakCloud.payload(4 * 1024 * 1024)
+        val cloud = FakePikPakCloud(origin = origin, transcode = FakePikPakCloud.payload(188 * 20000), transcodeName = "720P")
+        val media = PikoMediaRepository(cloud.provider)
+        media.prepareClip("f1", 0L, 600_000L, fullVideo = true).getOrThrow().use { clip ->
+            assertTrue(!clip.sliced)
+            assertEquals(0L, clip.clipStartMs)
+            val tail = request(assertNotNull(clip.url), range = "bytes=${origin.size - 1024}-")
+            assertContentEquals(origin.takeLast(1024).toByteArray(), tail.body)
+        }
+    }
+
+    @Test
     fun clipSliceServesBoundedMultiExtendWindowAndPrefetchesHeadAndTail() = runBlocking {
         val origin = FakePikPakCloud.payload(4 * 1024 * 1024)
         // TS 流长度是 188 的整数倍：188 * 20_000 = 3_760_000 字节，在 600 秒时长下每 30 秒约 188_000 字节；

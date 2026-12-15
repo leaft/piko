@@ -51,7 +51,7 @@ internal fun driveFolderSettingsTitle() =
     tr("显示的网盘文件夹", "Visible drive folders", "表示するドライブフォルダー", "표시할 드라이브 폴더", "顯示的雲端硬碟資料夾")
 
 internal fun launchGalleryTitle() =
-    tr("启动时打开瀑布流", "Open gallery on startup", "起動時にギャラリーを開く", "시작할 때 갤러리 열기", "啟動時開啟瀑布流")
+    tr("启动时打开相册模式", "Open gallery on startup", "起動時にギャラリーを開く", "시작할 때 갤러리 열기", "啟動時開啟相簿模式")
 
 private data class FolderLevel(
     val children: List<PikoPathBreadcrumb> = emptyList(),

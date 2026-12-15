@@ -118,6 +118,7 @@ interface ClipMediaService {
         role: StreamRole = StreamRole.BACKGROUND,
         demand: TransferDemand? = null,
         onByteSource: ((ProxyByteSource) -> Unit)? = null,
+        fullVideo: Boolean = false,
     ): Result<PreparedClip>
     suspend fun clipProbe(fileId: String, urgent: Boolean = false): ClipProbe
     suspend fun batchClipProbe(fileIds: List<String>, urgent: Boolean = false): Map<String, ClipProbe>
@@ -322,8 +323,9 @@ class PikoMediaRepository(
         role: StreamRole,
         demand: TransferDemand?,
         onByteSource: ((ProxyByteSource) -> Unit)?,
+        fullVideo: Boolean,
     ): Result<PreparedClip> =
-        clipAndStoryboard.prepareClip(fileId, startMs, videoDurationMs, role, demand, onByteSource)
+        clipAndStoryboard.prepareClip(fileId, startMs, videoDurationMs, role, demand, onByteSource, fullVideo)
 
     override suspend fun clipProbe(fileId: String, urgent: Boolean): ClipProbe =
         clipAndStoryboard.clipProbe(fileId, urgent)

@@ -52,6 +52,7 @@ internal fun GalleryPane(
     onRequestMore: () -> Unit,
     onVisibleFilesChanged: (Set<String>) -> Unit,
     onUserScroll: () -> Unit = {},
+    squarePhotos: Boolean = false,
     dateGroups: Map<String, Long>? = null,
     indexedDays: Map<String, String> = emptyMap(),
     indexedDayZone: String? = null,
@@ -117,7 +118,7 @@ internal fun GalleryPane(
                 )
             }
         }
-        key(rootKey) {
+        key(rootKey, squarePhotos) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (!loading || files.isNotEmpty()) {
                     GalleryCanvas(
@@ -133,6 +134,7 @@ internal fun GalleryPane(
                         downloadingFileIds = downloadingFileIds,
                         onZoom = onZoom,
                         locationLabel = { folderName(it.parentId) },
+                        squarePhotos = squarePhotos,
                         dateGroups = dateGroups,
                         indexedDays = indexedDays,
                         indexedDayZone = indexedDayZone,

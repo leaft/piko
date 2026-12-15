@@ -469,6 +469,7 @@ class DesktopPikoPlatform(
     }
 
     override val videoPreview: VideoPreviewSupport = object : VideoPreviewSupport {
+        override val deferSurfaceResize = true
         @Composable
         override fun rememberPreviewBackend(keyframeStart: Boolean): PreviewBackend {
             BundledMpvRuntime.ensure()

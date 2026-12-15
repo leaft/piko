@@ -408,6 +408,7 @@ internal fun DriveContentBody(
                         onRequestMore = gallery::requestMore,
                         onVisibleFilesChanged = gallery::onVisibleFilesChanged,
                         onUserScroll = gallery::markScrolled,
+                        squarePhotos = browseOptions?.settings?.squarePhotos == true,
                         dateGroups = if (browseOptions?.settings?.groupByDate == true && gallery.showingTimeOrder) gallery.mediaTimes else null,
                         indexedDays = gallery.mediaDays,
                         indexedDayZone = gallery.mediaDayZone,

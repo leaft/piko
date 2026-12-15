@@ -610,20 +610,7 @@ class GallerySession(
                 }
             }
             val items = representatives.values
-            val originalTimes = driveRepo.originalCreatedAtMillisBatch(items.map { it.id })
-            val times = items.mapNotNull { file ->
-                val time = file.params["piko_original_created_at"]?.toLongOrNull()
-                    ?: originalTimes[file.id] ?: treeEpochMillis(file.createdTime)
-                time?.let { file.id to it }
-            }.toMap()
-            val sorted = items.sortedWith(
-                compareBy<FileStat> { times[it.id] == null }.thenComparator { left, right ->
-                    val a = times[left.id] ?: 0L
-                    val b = times[right.id] ?: 0L
-                    if (sort == GalleryOrder.NEWEST) b.compareTo(a) else a.compareTo(b)
-                }.thenBy(FileStat::id),
-            )
-            times to sorted
+            driveRepo.sortBySavedTime(items, sort)
         }
         if (request != generation) return
         mediaTimes = times
@@ -792,4 +779,25 @@ class GallerySession(
         const val DISCOVERY_CONCURRENCY = 6
         const val LOAD_AHEAD_FILES = 24
     }
+}
+
+
+internal fun PikoDriveRepository.sortBySavedTime(
+    items: Collection<FileStat>,
+    sort: GalleryOrder,
+): Pair<Map<String, Long>, List<FileStat>> {
+    val originalTimes = originalCreatedAtMillisBatch(items.map { it.id })
+    val times = items.mapNotNull { file ->
+        val time = file.params["piko_original_created_at"]?.toLongOrNull()
+            ?: originalTimes[file.id] ?: treeEpochMillis(file.createdTime)
+        time?.let { file.id to it }
+    }.toMap()
+    val sorted = items.sortedWith(
+        compareBy<FileStat> { times[it.id] == null }.thenComparator { left, right ->
+            val a = times[left.id] ?: 0L
+            val b = times[right.id] ?: 0L
+            if (sort == GalleryOrder.NEWEST) b.compareTo(a) else a.compareTo(b)
+        }.thenBy(FileStat::id),
+    )
+    return times to sorted
 }

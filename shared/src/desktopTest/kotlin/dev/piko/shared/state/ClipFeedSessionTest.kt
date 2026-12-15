@@ -24,6 +24,39 @@ import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 
 class ClipFeedSessionTest {
+    @Test fun chronologicalFeedPreservesOrderAcrossPreparationAndRetries() = runSession { server, drive, _, cache ->
+        fun video(name: String, time: Long) = server.addFile("$name.mp4", hash = name,
+            params = mapOf("duration" to "40", "piko_original_created_at" to time.toString()))
+        val old = video("old", 1000L)
+        val recent = video("recent", 3000L)
+        val middle = video("middle", 2000L)
+        val options = kotlinx.coroutines.flow.MutableStateFlow(dev.piko.shared.data.DriveGalleryPreferences(
+            clipOrder = dev.piko.shared.data.GalleryOrder.NEWEST, fullVideos = true))
+        val prefs = object : dev.piko.data.auth.PikoUserPreferences by MemoryPreferences() {
+            override fun driveGalleryPreferencesFor(account: String) = options
+        }
+        val testScope = CoroutineScope(kotlin.coroutines.coroutineContext + SupervisorJob())
+        val session = ClipFeedSession(server.provider(), drive, PikoMediaRepository(server.provider()), cache, testScope, prefs)
+        try {
+            session.open(path)
+            awaitState { session.upcoming.size >= 3 }
+            assertEquals(listOf(recent.id, middle.id, old.id), session.upcoming.take(3).map { it.fileId })
+            assertTrue(session.upcoming.all { it.fullVideo && it.startMs == 0L })
+            session.drop(session.upcoming[1])
+            session.promote(session.upcoming[1])
+            assertTrue(session.clips.isEmpty())
+            session.promote(session.upcoming.first())
+            assertEquals(listOf(recent.id, middle.id), session.clips.map { it.fileId })
+            options.value = options.value.copy(clipOrder = dev.piko.shared.data.GalleryOrder.OLDEST)
+            session.open(path)
+            awaitState { session.upcoming.size >= 3 }
+            assertEquals(listOf(old.id, middle.id, recent.id), session.upcoming.take(3).map { it.fileId })
+        } finally {
+            session.close()
+            testScope.cancel()
+        }
+    }
+
     @Test fun audioSettingsSurviveSessionRecreation() = runSession { server, drive, _, cache ->
         var storedVolume = 1f
         var storedMuted = false

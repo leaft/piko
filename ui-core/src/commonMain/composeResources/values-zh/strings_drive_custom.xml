@@ -3,7 +3,7 @@
     <string name="drive_custom_title">文件外观</string>
     <string name="drive_custom_mode_list">列表</string>
     <string name="drive_custom_mode_grid">网格</string>
-    <string name="drive_custom_mode_gallery">瀑布流</string>
+    <string name="drive_custom_mode_gallery">相册模式</string>
     <string name="drive_custom_preview_label">预览</string>
     <string name="drive_custom_preview_hint">点按预览区域切换编辑项</string>
     <string name="drive_custom_slot_title_row">标题与标签</string>

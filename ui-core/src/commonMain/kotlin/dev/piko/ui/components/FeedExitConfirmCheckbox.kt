@@ -41,11 +41,11 @@ fun FeedExitConfirmCheckbox(
         Checkbox(checked = checked, onCheckedChange = null)
         Text(
             text = tr(
-                "不再提醒（瀑布流与信息流均生效）",
+                "不再提醒（相册模式与信息流均生效）",
                 "Don't ask again (applies to Gallery & Clips)",
                 "今後表示しない（ギャラリーとフィードに適用）",
                 "다시 묻지 않기 (갤러리 및 피드 공통)",
-                "不再提醒（瀑布流與資訊流皆生效）",
+                "不再提醒（相簿模式與資訊流皆生效）",
             ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,

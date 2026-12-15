@@ -391,6 +391,7 @@ internal class ClipAndStoryboardMediaSource(
         role: StreamRole = StreamRole.BACKGROUND,
         demand: TransferDemand? = null,
         onByteSource: ((ProxyByteSource) -> Unit)? = null,
+        fullVideo: Boolean = false,
     ): Result<PreparedClip> {
         val accountClient = requireClient()
         val ownsDemand = demand == null
@@ -407,7 +408,7 @@ internal class ClipAndStoryboardMediaSource(
         var created: PreparedClip? = null
         try {
             return withContext(owner) {
-                prepareClipOwned(accountClient, fileId, startMs, videoDurationMs, onByteSource)
+                prepareClipOwned(accountClient, fileId, startMs, videoDurationMs, onByteSource, fullVideo)
                     .onSuccess {
                         created = it
                         it.bindDemand(owner)
@@ -426,6 +427,7 @@ internal class ClipAndStoryboardMediaSource(
         startMs: Long,
         videoDurationMs: Long,
         onByteSource: ((ProxyByteSource) -> Unit)? = null,
+        fullVideo: Boolean,
     ): Result<PreparedClip> =
         withContext(Dispatchers.Default) {
             runSuspendCatching {
@@ -452,13 +454,13 @@ internal class ClipAndStoryboardMediaSource(
                 }
                 val key = clipKey(client.account, fileId, startMs)
                 val leased = LeasedFile.isLeased(fileId)
-                clipCache?.record(key)?.let { record ->
+                if (!fullVideo) clipCache?.record(key)?.let { record ->
                     cachedClip(client, record, videoDurationMs, leased, onByteSource)?.let { return@runSuspendCatching it }
                 }
                 val detail = detailResolver.takeFreshDetail(client, fileId)
                     ?: detailResolver.detailOf(client, fileId).also { detailResolver.rememberFreshDetail(client, fileId, it) }
                 val transcode = detail.resolveVariant(VariantPreference.Resolution(CLIP_RESOLUTION))
-                if (!transcode.isOrigin && videoDurationMs > 0) {
+                if (!fullVideo && !transcode.isOrigin && videoDurationMs > 0) {
                     openClipSlice(client, detail, transcode, key, startMs, videoDurationMs, leased, onByteSource)
                         ?.let { return@runSuspendCatching it }
                 }

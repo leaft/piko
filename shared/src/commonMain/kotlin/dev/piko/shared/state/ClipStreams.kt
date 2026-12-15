@@ -64,7 +64,7 @@ class ClipStreams internal constructor(
     private val onDead: (Clip) -> Unit,
     coroutineContext: kotlin.coroutines.CoroutineContext = Dispatchers.Main.immediate,
     private val prepare: suspend (Clip, StreamRole, TransferDemand, ((ProxyByteSource) -> Unit)?) -> Result<PreparedClip> = { clip, role, owner, onByteSource ->
-        repository.prepareClip(clip.fileId, clip.startMs, clip.videoDurationMs, role, owner, onByteSource)
+        repository.prepareClip(clip.fileId, clip.startMs, clip.videoDurationMs, role, owner, onByteSource, fullVideo = clip.fullVideo)
     },
 ) {
     internal constructor(

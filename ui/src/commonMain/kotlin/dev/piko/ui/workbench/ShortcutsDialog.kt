@@ -55,7 +55,7 @@ fun ShortcutsDialog(modifier: ShortcutModifier, onDismiss: () -> Unit) {
             (if (mac) "⌘⇧E" else "Ctrl+Shift+E") to tr("展开或收起目录图", "Expand or collapse folder map", "フォルダーマップを展開、折りたたむ", "폴더 맵 펼치기 또는 접기", "展開或收合目錄圖"),
             "${primary}F" to tr("搜索", "Search", "検索", "검색", "搜尋"),
             "F5" to tr("刷新", "Refresh", "更新", "새로고침", "重新整理"),
-            tr("${primary}滚轮", "${primary}Wheel", "${primary}ホイール", "${primary}휠", "${primary}滾輪") to tr("缩放视图：切换列表与网格尺寸，或调整瀑布流缩略图大小", "Zoom views: step through list and grid sizes, or resize gallery tiles", "表示を拡大、縮小：リストとグリッドのサイズ切り替え、ギャラリーのタイルサイズ変更", "보기 확대 및 축소: 목록과 격자 크기 전환 또는 갤러리 타일 크기 조정", "縮放檢視：切換清單與網格尺寸，或調整瀑布流縮圖大小"),
+            tr("${primary}滚轮", "${primary}Wheel", "${primary}ホイール", "${primary}휠", "${primary}滾輪") to tr("缩放视图：切换列表与网格尺寸，或调整相册模式缩略图大小", "Zoom views: step through list and grid sizes, or resize gallery tiles", "表示を拡大、縮小：リストとグリッドのサイズ切り替え、ギャラリーのタイルサイズ変更", "보기 확대 및 축소: 목록과 격자 크기 전환 또는 갤러리 타일 크기 조정", "縮放檢視：切換清單與網格尺寸，或調整相簿模式縮圖大小"),
             "${primary}A" to tr("全选", "Select all", "すべて選択", "모두 선택", "全選"),
             (if (mac) "⌘⌫" else "Delete") to tr("将所选条目移入回收站", "Move selected items to trash", "選択した項目をゴミ箱へ移動", "선택한 항목을 휴지통으로 이동", "將所選項目移至資源回收筒"),
             (if (mac) tr("回车 或 F2", "Enter or F2", "Enter または F2", "Enter 또는 F2", "Enter 或 F2") else "F2") to tr("重命名（多选时为批量重命名）", "Rename (batch rename when multiple items selected)", "名前を変更（複数選択時は一括変更）", "이름 변경 (여러 항목 선택 시 일괄 변경)", "重新命名（多選時為批次重新命名）"),

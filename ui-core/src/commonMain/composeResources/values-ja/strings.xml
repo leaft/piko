@@ -432,7 +432,7 @@
     <string name="text_delete_permanently">完全に削除</string>
     <string name="text_close_search">検索を閉じる</string>
     <string name="text_exit_selection">選択モードを終了</string>
-    <string name="text_masonry">ギャラリー</string>
+    <string name="text_masonry">アルバムモード</string>
     <string name="text_sort_each_folder_separately">フォルダーごとに並べ替え</string>
     <string name="text_all_types">すべての種類</string>
     <string name="text_multiple_locations">複数の場所</string>

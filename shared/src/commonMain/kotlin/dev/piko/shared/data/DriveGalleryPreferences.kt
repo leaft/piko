@@ -12,6 +12,9 @@ data class DriveGalleryPreferences(
     val openOnLaunch: Boolean = false,
     val order: GalleryOrder = GalleryOrder.SPREAD,
     val groupByDate: Boolean = false,
+    val squarePhotos: Boolean = false,
+    val clipOrder: GalleryOrder = GalleryOrder.SPREAD,
+    val fullVideos: Boolean = false,
 ) {
     fun encode(): String = codec.encodeToString(serializer(), this)
 

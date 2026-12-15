@@ -432,7 +432,7 @@
     <string name="text_delete_permanently">영구 삭제</string>
     <string name="text_close_search">검색 닫기</string>
     <string name="text_exit_selection">선택 모드 종료</string>
-    <string name="text_masonry">갤러리</string>
+    <string name="text_masonry">앨범 모드</string>
     <string name="text_sort_each_folder_separately">폴더별 정렬</string>
     <string name="text_all_types">모든 유형</string>
     <string name="text_multiple_locations">여러 위치</string>

@@ -1,5 +1,6 @@
 name: Test
 
+# leaft/piko 手动关闭 desktop 时暂时只构建通用 Android APK。
 # 全部测试。日常提交按改动路径精准触发受影响模块；手动触发与发版（workflow_call）强制跑全量。
 #
 # 两类：
@@ -58,6 +59,7 @@ jobs:
       macos_keychain: ${{ steps.filter.outputs.macos_keychain }}
       ios: ${{ steps.filter.outputs.ios }}
       android: ${{ steps.filter.outputs.android }}
+      apk_only: ${{ steps.filter.outputs.apk_only }}
     steps:
       - uses: actions/checkout@v5
         if: github.event_name == 'push' || github.event_name == 'pull_request'
@@ -65,12 +67,18 @@ jobs:
       - name: Detect affected targets
         id: filter
         env:
+          APK_ONLY: ${{ github.repository == 'leaft/piko' && github.event_name == 'workflow_dispatch' && inputs.desktop == false }}
           EVENT_NAME: ${{ github.event_name }}
           FORCE_FULL: ${{ inputs.full == true }}
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$APK_ONLY" == "true" ]]; then
+            echo "apk_only=true" >> "$GITHUB_OUTPUT"
+            echo "android=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           enable_all() {
             for key in jvm desktop_unit macos_keychain ios android; do
               echo "$key=true" >> "$GITHUB_OUTPUT"
@@ -346,7 +354,7 @@ jobs:
 
   android-unit:
     needs: [changes]
-    if: needs.changes.outputs.android == 'true'
+    if: needs.changes.outputs.android == 'true' && needs.changes.outputs.apk_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -410,12 +418,35 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
+      - name: Build universal Android APK
+        if: needs.changes.outputs.apk_only == 'true'
+        uses: ./.github/actions/run-gradle
+        with:
+          command: ./gradlew :app:assembleDebug -Ppiko.enableAbiSplits=false --no-daemon --stacktrace
+
+      - name: Verify Android APK
+        if: needs.changes.outputs.apk_only == 'true'
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload Android APK
+        if: needs.changes.outputs.apk_only == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/debug/app-debug.apk
+          archive: false
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Build test APKs
+        if: needs.changes.outputs.apk_only != 'true'
         uses: ./.github/actions/run-gradle
         with:
           command: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -Ppiko.enableAbiSplits=false --no-daemon --stacktrace
 
       - name: Upload test APKs
+        if: needs.changes.outputs.apk_only != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: android-test-apks
@@ -432,7 +463,8 @@ jobs:
     # - API 26 (Android 8.0): minSdk 底线 + SQLite 3.18 + 旧 CursorWindow 分支；
     # - API 29 (Android 10): SQLite 3.22 + Api28SqliteWindow 256 KiB/4 MiB 池化交叉雷区；
     # - API 34 (Android 14): 完整冒烟（libmpv、回环代理、前台服务类型、通知权限与 SQLite 索引）。
-    needs: [android-apks]
+    needs: [changes, android-apks]
+    if: needs.changes.outputs.apk_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:

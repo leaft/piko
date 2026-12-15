@@ -229,6 +229,7 @@ internal fun GalleryCanvas(
     aspectRatio: (FileStat) -> Float? = ::galleryAspectRatio,
     locationLabel: (FileStat) -> String? = { null },
     onVisibleFilesChanged: (Set<String>) -> Unit = {},
+    squarePhotos: Boolean = false,
     dateGroups: Map<String, Long>? = null,
     indexedDays: Map<String, String> = emptyMap(),
     indexedDayZone: String? = null,
@@ -271,11 +272,13 @@ internal fun GalleryCanvas(
     }
     fun recordDecodedRatio(file: FileStat, ratio: Float) = onRecordAspectRatio(file, ratio)
     val zone = TimeZone.currentSystemDefault()
-    val descriptors by remember(coverFiles, aspectRatio, dateGroups, indexedDays, indexedDayZone, zone) {
+    val descriptors by remember(coverFiles, aspectRatio, squarePhotos, dateGroups, indexedDays, indexedDayZone, zone) {
         derivedStateOf {
             coverFiles.distinctBy { it.id }.map { file ->
                 val knownRatio = aspectRatio(file)
-                val shape = if (knownRatio != null) {
+                val shape = if (squarePhotos && file.isPreviewableImage() && !file.isPlayableVideo()) {
+                    GalleryShape.Square
+                } else if (knownRatio != null) {
                     GalleryShape.nearest(knownRatio.toDouble())
                 } else {
                     learnedShapes[file.id] ?: GalleryShape.nearest(null)
@@ -331,7 +334,7 @@ internal fun GalleryCanvas(
                         key = placement.key,
                         fileId = placement.fileId,
                         leftPx = (placement.left + insetPx).roundToInt(),
-                        absoluteTopPx = (placement.top + scrollOffset).roundToInt(),
+                        absoluteTopPx = if (placement.dateHeading == null) (placement.top + scrollOffset).roundToInt() else 0,
                         widthPx = placement.width.roundToInt().coerceAtLeast(1),
                         heightPx = placement.height.roundToInt().coerceAtLeast(1),
                         dateHeading = placement.dateHeading,
@@ -462,7 +465,7 @@ internal fun GalleryCanvas(
                         val file = slot.fileId?.let(byId::get)
                         val dateHeading = slot.dateHeading
                         if (dateHeading != null) {
-                            Box(Modifier.fillMaxSize().semantics { heading() }, contentAlignment = Alignment.CenterStart) {
+                            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).semantics { heading() }, contentAlignment = Alignment.CenterStart) {
                                 Text(
                                     if (dateHeading.isEmpty()) tr("日期未知", "Unknown date", "日付不明", "날짜 미상", "日期未知")
                                     else LocalDate.parse(dateHeading).localizedLabel(includeYear = true),
@@ -533,7 +536,9 @@ internal fun GalleryCanvas(
                 val scrollOffset = state.layout.scrollOffset
                 for (i in placeables.indices) {
                     val slot = slots.getOrNull(i) ?: continue
-                    placeables[i].placeRelative(slot.leftPx, (slot.absoluteTopPx - scrollOffset).roundToInt())
+                    val heading = slot.dateHeading != null
+                    val top = if (heading) state.layout.headingTop(slot.key.ordinal.toInt()) else slot.absoluteTopPx - scrollOffset
+                    placeables[i].placeRelative(slot.leftPx, top.roundToInt(), zIndex = if (heading) 1f else 0f)
                 }
             }
         }

@@ -3,7 +3,7 @@
     <string name="drive_custom_title">File appearance</string>
     <string name="drive_custom_mode_list">List</string>
     <string name="drive_custom_mode_grid">Grid</string>
-    <string name="drive_custom_mode_gallery">Gallery</string>
+    <string name="drive_custom_mode_gallery">Album mode</string>
     <string name="drive_custom_preview_label">Preview</string>
     <string name="drive_custom_preview_hint">Tap any zone in the preview to edit</string>
     <string name="drive_custom_slot_title_row">Title &amp; tags</string>

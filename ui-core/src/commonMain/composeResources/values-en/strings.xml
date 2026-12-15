@@ -432,7 +432,7 @@
     <string name="text_delete_permanently">Delete permanently</string>
     <string name="text_close_search">Close search</string>
     <string name="text_exit_selection">Exit selection</string>
-    <string name="text_masonry">Gallery</string>
+    <string name="text_masonry">Album mode</string>
     <string name="text_sort_each_folder_separately">Sort each folder separately</string>
     <string name="text_all_types">All types</string>
     <string name="text_multiple_locations">Multiple locations</string>
