@@ -319,6 +319,7 @@ class GallerySessionTest {
             useRepository { session ->
                 session.updateBrowseOptions(range, GalleryOrder.NEWEST)
                 session.open(path)
+                assertFalse(session.timeOrderPending, "读取已保存的首屏时不应进入时间索引准备状态")
                 awaitUntil("重开即读 SQLite 首批") { !session.loading && session.showingTimeOrder }
                 readRemaining(session)
                 assertEquals(photos.asReversed().map { it.id }, session.files.map { it.id })

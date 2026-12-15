@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.piko.ui.components.PikoEmptyState
 import dev.piko.ui.components.PikoLoadingIndicator
+import dev.piko.ui.components.rememberLoadingVisible
 import io.github.nihildigit.pikpak.FileStat
 
 @Composable
@@ -45,6 +45,7 @@ internal fun GalleryPane(
     onViewModeChange: (DriveViewMode) -> Unit,
     onZoom: (Boolean) -> Unit,
     loading: Boolean,
+    preparingTimeOrder: Boolean,
     complete: Boolean,
     hasMore: Boolean,
     failureCount: Int,
@@ -74,6 +75,10 @@ internal fun GalleryPane(
     val latestHasMore by rememberUpdatedState(hasMore)
     val latestFailureCount by rememberUpdatedState(failureCount)
     val latestRequestMore by rememberUpdatedState(onRequestMore)
+    val timeOrderMessage = if (preparingTimeOrder) {
+        tr("正在准备按时间排序", "Preparing time order", "日時順を準備中", "시간순 정렬 준비 중", "正在準備依時間排序")
+    } else null
+    val inlineTimeOrderProgress = timeOrderMessage.takeIf { files.isNotEmpty() && failureCount == 0 }
     fun checkRequestMore(visibleIds: Set<String>) {
         if (!latestLoading && latestHasMore && latestFailureCount == 0) {
             val current = latestFiles
@@ -88,7 +93,7 @@ internal fun GalleryPane(
         }
     }
     Column(modifier) {
-        if (showViewSwitcher || failureCount > 0) {
+        if (showViewSwitcher || failureCount > 0 || inlineTimeOrderProgress != null) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -102,6 +107,8 @@ internal fun GalleryPane(
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = onRetry) { Text(stringResource(Res.string.common_retry)) }
+                } else if (inlineTimeOrderProgress != null) {
+                    Text(inlineTimeOrderProgress, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
@@ -146,17 +153,19 @@ internal fun GalleryPane(
                     )
                 }
                 if (loading && files.isEmpty()) {
-                    Column(
-                        Modifier.align(Alignment.Center).padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        PikoLoadingIndicator(size = 56.dp)
-                        Text(
-                            stringResource(Res.string.text_preparing),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                    if (rememberLoadingVisible()) {
+                        Column(
+                            Modifier.align(Alignment.Center).padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            PikoLoadingIndicator(size = 56.dp)
+                            Text(
+                                timeOrderMessage ?: stringResource(Res.string.text_preparing),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
                     }
                 } else if (files.isEmpty() && complete && failureCount == 0) {
                     PikoEmptyState(

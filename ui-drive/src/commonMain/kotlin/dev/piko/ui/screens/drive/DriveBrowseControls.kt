@@ -74,13 +74,7 @@ internal fun DriveBrowseControls(options: DriveBrowseOptions, canScope: Boolean,
             )
         }
     }
-    if (gallery?.timeOrderPending == true) {
-        Text(
-            tr("正在准备按时间排序", "Preparing time order", "日時順を準備中", "시간순 정렬 준비 중", "正在準備依時間排序"),
-            Modifier.padding(horizontal = 16.dp),
-            style = MaterialTheme.typography.labelMedium,
-        )
-    } else if (gallery?.timeOrderReady == true) {
+    if (gallery?.timeOrderReady == true) {
         TextButton(onClick = gallery::refresh, modifier = Modifier.padding(horizontal = 8.dp)) {
             Text(tr("应用时间排序", "Apply time order", "日時順を適用", "시간순 정렬 적용", "套用時間排序"))
         }

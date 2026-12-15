@@ -246,13 +246,13 @@ class GallerySession(
             isComplete = rangeFor(path).ready
             return
         }
-        timeOrderPending = order != GalleryOrder.SPREAD
         selectedVaultEntryIds = selection?.mapNotNullTo(HashSet()) { VaultEntry.entryIdOf(it.id) }.orEmpty()
         selectedParentIds = selection?.mapTo(LinkedHashSet()) { it.parentId }.orEmpty()
         selectedMediaTotal = selection?.size
         selectedVideoCount = selection?.count { it.isDiscoverableVideo() }
         selectedImageCount = selection?.count { !it.isDiscoverableVideo() && it.isDiscoverableImage() } ?: 0
         if (selection != null) {
+            timeOrderPending = order != GalleryOrder.SPREAD
             discoveredFolders += selectedParentIds
             val request = ++generation
             loading = true
@@ -299,6 +299,7 @@ class GallerySession(
     }
 
     private fun startDiscovery(owner: String, folderId: String) {
+        timeOrderPending = order != GalleryOrder.SPREAD
         discovery = VideoDiscovery(
             driveRepo, owner, folderId, includeImages = true,
             folderAllowed = { folderAllowed(it.id) },
@@ -531,7 +532,8 @@ class GallerySession(
                     if (timelineRevision == null) {
                         val existing = withContext(Dispatchers.IO) { reader.page(view, sort, FILES_PER_REQUEST) }
                         if (request != generation) return@launch
-                        if (existing != null) showTimelinePage(existing, append = false)
+                        if (existing == null) timeOrderPending = true
+                        else showTimelinePage(existing, append = false)
                     }
                     val failures = withContext(Dispatchers.IO) { reader.prepare(view, zone) }
                     if (request != generation) return@launch
@@ -567,6 +569,7 @@ class GallerySession(
             } finally {
                 if (request == generation) {
                     loading = false
+                    timeOrderPending = false
                     val pending = timelineUpdatePending
                     timelineUpdatePending = false
                     if (pending && failedFolders.isEmpty()) loadTimeline(update = true)

@@ -401,6 +401,7 @@ internal fun DriveContentBody(
                             if (next != tileSize) onSelectTileSize(next)
                         },
                         loading = gallery.loading,
+                        preparingTimeOrder = gallery.timeOrderPending,
                         complete = gallery.isComplete,
                         hasMore = gallery.hasMore,
                         failureCount = gallery.failedFolders.size,
