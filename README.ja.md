@@ -39,14 +39,14 @@
 
 ## 閲覧モード
 
-ギャラリーとフィードを活用して、大量の動画や画像の中から見たいコンテンツをすばやく見つけられます。
+アルバムモードとフィードを活用して、大量の動画や画像の中から見たいコンテンツをすばやく見つけられます。
 
 <p align="center">
 <picture>
 <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-ja-dark.avif">
 <source type="image/avif" srcset="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-ja.avif">
 <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-ja-dark.jpg">
-<img src="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-ja.jpg" alt="左側のギャラリー閲覧と右側のフィード再生">
+<img src="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-ja.jpg" alt="左側のアルバムモードと右側のフィード再生">
 </picture>
 </p>
 

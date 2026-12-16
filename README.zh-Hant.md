@@ -39,14 +39,14 @@
 
 ## 瀏覽方式
 
-利用瀑布流和資訊流，在大量影片與圖片中快速定位感興趣的內容。
+利用相簿模式和資訊流，在大量影片與圖片中快速定位感興趣的內容。
 
 <p align="center">
 <picture>
 <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-zh-Hant-dark.avif">
 <source type="image/avif" srcset="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-zh-Hant.avif">
 <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-zh-Hant-dark.jpg">
-<img src="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-zh-Hant.jpg" alt="左側瀑布流瀏覽與右側資訊流即時播放">
+<img src="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-zh-Hant.jpg" alt="左側相簿模式瀏覽與右側資訊流即時播放">
 </picture>
 </p>
 

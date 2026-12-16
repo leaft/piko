@@ -39,14 +39,14 @@ Built for large directories and multitasking with a consistent, responsive exper
 
 ## Browsing
 
-Use Gallery and Feed to quickly browse and locate what you want across large collections of videos and images.
+Use Album mode and Feed to quickly browse and locate what you want across large collections of videos and images.
 
 <p align="center">
 <picture>
 <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-en-dark.avif">
 <source type="image/avif" srcset="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-en.avif">
 <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-en-dark.jpg">
-<img src="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-en.jpg" alt="Masonry gallery beside live clip feed playback">
+<img src="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-en.jpg" alt="Album mode beside live clip feed playback">
 </picture>
 </p>
 

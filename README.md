@@ -84,14 +84,14 @@
 
 ## 浏览方式
 
-利用瀑布流和信息流，在海量视频与图片中快速定位感兴趣的内容。
+利用相册模式和信息流，在海量视频与图片中快速定位感兴趣的内容。
 
 <p align="center">
 <picture>
 <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-dark.avif">
 <source type="image/avif" srcset="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed.avif">
 <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-dark.jpg">
-<img src="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed.jpg" alt="左侧瀑布流浏览与右侧信息流实时播放">
+<img src="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed.jpg" alt="左侧相册模式浏览与右侧信息流实时播放">
 </picture>
 </p>
 

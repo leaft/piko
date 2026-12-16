@@ -39,14 +39,14 @@
 
 ## 탐색 방식
 
-갤러리와 피드를 활용해 수많은 동영상과 이미지 속에서 원하는 콘텐츠를 빠르게 찾을 수 있습니다.
+앨범 모드와 피드를 활용해 수많은 동영상과 이미지 속에서 원하는 콘텐츠를 빠르게 찾을 수 있습니다.
 
 <p align="center">
 <picture>
 <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-ko-dark.avif">
 <source type="image/avif" srcset="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-ko.avif">
 <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-ko-dark.jpg">
-<img src="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-ko.jpg" alt="좌측 갤러리 탐색과 우측 피드 실시간 재생">
+<img src="https://raw.githubusercontent.com/NihilDigit/piko/main/docs/screenshots/feed-ko.jpg" alt="좌측 앨범 모드와 우측 피드 실시간 재생">
 </picture>
 </p>
 
