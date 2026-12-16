@@ -120,6 +120,12 @@ class GallerySession(
     private var folders by mutableStateOf(driveRepo.folderIndex.flow.value)
     private var discovery: VideoDiscovery? = null
     private var scanJob: Job? = null
+    private var syncObserver: Job? = null
+    var syncing by mutableStateOf(false)
+        private set
+    var syncCompletion by mutableStateOf<PikoDriveRepository.TreeSyncCompletion?>(null)
+        private set
+    val canSync: Boolean get() = syncObserver != null
     private var generation = 0L
     private val pool = linkedMapOf<String, FileStat>()
     private val emitted = hashSetOf<String>()
@@ -287,7 +293,8 @@ class GallerySession(
             }
             return
         }
-        if (order != GalleryOrder.SPREAD && path.all { isDriveFolderId(it.id) }) {
+        if (path.all { isDriveFolderId(it.id) }) observeDriveSync(owner)
+        if (order != GalleryOrder.SPREAD && canSync) {
             val request = ++generation
             loading = true
             scanJob = scope.launch {
@@ -336,6 +343,40 @@ class GallerySession(
         timeSnapshotStale = true
         timeOrderReady = true
         hasMore = false
+    }
+
+    private fun observeDriveSync(owner: String) {
+        val progress = driveRepo.treeBuildProgressFlow
+        var last = progress.value.completion
+        syncing = progress.value.syncing
+        syncObserver = scope.launch {
+            progress.collect { state ->
+                if (account != owner || driveRepo.currentAccount != owner) return@collect
+                syncing = state.syncing
+                if (syncing) syncCompletion = null
+                val completed = state.completion ?: return@collect
+                if (syncing || completed === last) return@collect
+                last = completed
+                // Directory changes handle spread mode. Reconcile the local timeline even when
+                // a full tree build finished before its revision notification was delivered.
+                if (completed.outcome == PikoDriveRepository.TreeSyncOutcome.COMPLETE && timeline != null) {
+                    refresh()
+                }
+                syncCompletion = completed
+            }
+        }
+    }
+
+    fun dismissSyncNotice(completion: PikoDriveRepository.TreeSyncCompletion) {
+        if (syncCompletion === completion) syncCompletion = null
+    }
+
+    /** Pull-to-refresh uses the same account-wide reconciliation as the root file list. */
+    fun requestCloudRefresh() {
+        if (!canSync || syncing || account != driveRepo.currentAccount) return
+        syncCompletion = null
+        syncing = true
+        driveRepo.onRootPullRefresh()
     }
 
     fun refresh() {
@@ -473,6 +514,10 @@ class GallerySession(
         generation++
         scanJob?.cancel()
         scanJob = null
+        syncObserver?.cancel()
+        syncObserver = null
+        syncing = false
+        syncCompletion = null
         discovery = null
         shown = false
         root = null

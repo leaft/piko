@@ -58,6 +58,7 @@ class FakePikPakServer(
         val hash: String = "",
         val content: ByteArray = ByteArray(0),
         val size: Long = content.size.toLong(),
+        var createdTime: String? = null,
         val createdAt: kotlin.time.TimeMark = kotlin.time.TimeSource.Monotonic.markNow(),
         /** 视频的时长（秒）。列目录与详情都带着它，与线上抽过元数据的视频一致。 */
         val durationSeconds: Double? = null,
@@ -857,6 +858,7 @@ class FakePikPakServer(
         put("phase", if (!node.isFolder && node.hash in unheldHashes) "PHASE_TYPE_PENDING" else "PHASE_TYPE_COMPLETE")
         put("trashed", node.trashed)
         if (node.starred) put("tags", buildJsonArray { add(buildJsonObject { put("name", "STAR") }) })
+        node.createdTime?.let { put("created_time", it) }
         put("modified_time", "2026-09-01T00:00:00.000+08:00")
         if (node.params.isNotEmpty() || node.durationSeconds != null || archives[node.id]?.primed == true) {
             put("params", buildJsonObject {

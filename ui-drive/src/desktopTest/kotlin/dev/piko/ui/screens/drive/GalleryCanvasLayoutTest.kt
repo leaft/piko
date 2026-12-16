@@ -8,6 +8,20 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class GalleryCanvasLayoutTest {
+    @Test fun syncShowsNewArrivalsAtTopButPreservesScrolledPhoto() {
+        val layout = GalleryCanvasLayout()
+        val before = items(120)
+        val changed = List(10) { GalleryLayoutItem("new$it", GalleryShape.Square) } + before
+        frame(layout, before)
+        assertEquals("new0", frame(layout, changed).first().fileId)
+        layout.scrollBy(1100.0)
+        frame(layout, changed)
+        val anchor = assertNotNull(layout.anchor())
+        val next = frame(layout, listOf(GalleryLayoutItem("latest", GalleryShape.Portrait)) + changed)
+        val retained = next.single { it.fileId == anchor.fileId }
+        assertEquals(anchor.fraction, -retained.top / retained.height, 0.0001)
+    }
+
     @Test fun dateSticksAndNextDatePushesItAway() {
         val layout = GalleryCanvasLayout()
         val photos = List(20) { GalleryLayoutItem("$it", GalleryShape.Square, if (it < 2) "a" else "b") }

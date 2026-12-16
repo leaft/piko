@@ -282,7 +282,14 @@ open class PikoDriveRepository(
         val filesRead: Int = 0,
         val manifestsRead: Int = 0,
         val manifestsTotal: Int = 0,
-    )
+        val completion: TreeSyncCompletion? = null,
+    ) {
+        val syncing: Boolean get() = isBuilding || isCheckingUpdates
+    }
+
+    // Separate instances distinguish consecutive checks, even when StateFlow skips their busy state.
+    class TreeSyncCompletion(val outcome: TreeSyncOutcome)
+    enum class TreeSyncOutcome { COMPLETE, FAILED, DEFERRED }
 
     enum class CanaryProbeResult { UNCHANGED, INCREMENTAL_PATCH, FULL_REBUILD }
 

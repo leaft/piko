@@ -106,6 +106,7 @@ internal class FolderIndexCoordinator(
     internal val treeSyncJob = MutableStateFlow<Pair<PikPakClient, Deferred<Unit>>?>(null)
     private val treeBuildMutex = Mutex()
     private var activeBuildToken: Any? = null
+    private var activeProbeToken: Any? = null
     private var lastCanaryProbeAt: TimeSource.Monotonic.ValueTimeMark? = null
     private val remoteDeltaMutex = Mutex()
 
@@ -375,6 +376,7 @@ internal class FolderIndexCoordinator(
             resetChangeMarksForAccountSwitch()
             treeBindingFlow.value = driveTreeIndex
             lastCanaryProbeAt = null
+            activeProbeToken = null
             _treeBuildProgressFlow.value = PikoDriveRepository.TreeBuildProgress()
             treeSyncJob.update { current ->
                 current?.second?.cancel()
@@ -851,6 +853,7 @@ internal class FolderIndexCoordinator(
     }
 
     fun onRootPullRefresh() {
+        if (_treeBuildProgressFlow.value.syncing) return
         val asked = ctx.clientManager.currentClient.value ?: return
         if (!driveTreeIndex.isComplete) {
             ensureTreeSync(asked, forceRebuild = false)
@@ -862,7 +865,7 @@ internal class FolderIndexCoordinator(
         }
     }
 
-    private suspend fun syncRemoteDelta(asked: PikPakClient, index: DriveTreeIndex): PikoDriveRepository.CanaryProbeResult =
+    private suspend fun syncRemoteDelta(asked: PikPakClient, index: DriveTreeIndex, onDeferred: () -> Unit): PikoDriveRepository.CanaryProbeResult =
         remoteDeltaMutex.withLock {
             val started = TimeSource.Monotonic.markNow()
             val acctSlot = logAccountSlot(asked.account)
@@ -881,6 +884,7 @@ internal class FolderIndexCoordinator(
             val (serial, sequence) = withPikoLock(treeStateLock) {
                 if (ctx.mutations.hasPendingOptimisticWrites) {
                     PikoLog.d(DRIVE_REPO_TAG, "Delta sync deferred: optimistic writes in flight (acct=$acctSlot)")
+                    onDeferred()
                     return@withLock PikoDriveRepository.CanaryProbeResult.UNCHANGED
                 }
                 changeMarks.value.serial to index.currentMutationSeq
@@ -904,6 +908,7 @@ internal class FolderIndexCoordinator(
                             DRIVE_REPO_TAG,
                             "Delta sync discarded staged batch due to concurrent local write (acct=$acctSlot, pages=$deltaPages, items=$deltaItems)",
                         )
+                        onDeferred()
                         return@withLock PikoDriveRepository.CanaryProbeResult.UNCHANGED
                     }
                     index.commitDelta(checkpoint.syncTime).also { parents ->
@@ -979,11 +984,19 @@ internal class FolderIndexCoordinator(
                     return@runSuspendCatching PikoDriveRepository.CanaryProbeResult.UNCHANGED
                 }
             }
-            lastCanaryProbeAt = TimeSource.Monotonic.markNow()
-            _treeBuildProgressFlow.update { if (it.isBuilding) it else it.copy(isCheckingUpdates = true) }
+            val probeToken = Any()
+            var outcome: PikoDriveRepository.TreeSyncOutcome? = PikoDriveRepository.TreeSyncOutcome.COMPLETE
+            withPikoLock(treeStateLock) {
+                ensureGeneration()
+                activeProbeToken = probeToken
+                lastCanaryProbeAt = TimeSource.Monotonic.markNow()
+                _treeBuildProgressFlow.update { it.copy(isCheckingUpdates = true, completion = null) }
+            }
             try {
                 if (targetIndex.isPersistent && targetIndex.isComplete) {
-                    return@runSuspendCatching syncRemoteDelta(asked, targetIndex)
+                    return@runSuspendCatching syncRemoteDelta(asked, targetIndex) {
+                        outcome = PikoDriveRepository.TreeSyncOutcome.DEFERRED
+                    }
                 }
                 var shouldFullRebuild = true
                 for (attempt in 0 until 4) {
@@ -1280,8 +1293,22 @@ internal class FolderIndexCoordinator(
                 }
                 ensureTreeSync(asked, forceRebuild = true).await()
                 PikoDriveRepository.CanaryProbeResult.FULL_REBUILD
+            } catch (cancelled: CancellationException) {
+                outcome = null
+                throw cancelled
+            } catch (failure: Exception) {
+                outcome = PikoDriveRepository.TreeSyncOutcome.FAILED
+                throw failure
             } finally {
-                _treeBuildProgressFlow.update { it.copy(isCheckingUpdates = false) }
+                withPikoLock(treeStateLock) {
+                    if (activeProbeToken === probeToken) {
+                        activeProbeToken = null
+                        val completion = outcome?.takeIf {
+                            ctx.clientManager.currentClient.value === asked && driveTreeIndex === targetIndex
+                        }?.let { PikoDriveRepository.TreeSyncCompletion(it) }
+                        _treeBuildProgressFlow.update { it.copy(isCheckingUpdates = false, completion = completion) }
+                    }
+                }
             }
         }
     }
@@ -1974,8 +2001,18 @@ internal class FolderIndexCoordinator(
                 }
             }
             if (treeSyncJob.compareAndSet(existing, asked to job)) {
-                job.invokeOnCompletion {
-                    treeSyncJob.update { current -> if (current?.second === job) null else current }
+                job.invokeOnCompletion { failure ->
+                    withPikoLock(treeStateLock) {
+                        if (treeSyncJob.value?.second === job && isCurrent() && failure !is CancellationException) {
+                            val result = if (failure == null && index.isComplete) {
+                                PikoDriveRepository.TreeSyncOutcome.COMPLETE
+                            } else {
+                                PikoDriveRepository.TreeSyncOutcome.FAILED
+                            }
+                            _treeBuildProgressFlow.update { it.copy(completion = PikoDriveRepository.TreeSyncCompletion(result)) }
+                        }
+                        treeSyncJob.update { current -> if (current?.second === job) null else current }
+                    }
                 }
                 job.start()
                 return job

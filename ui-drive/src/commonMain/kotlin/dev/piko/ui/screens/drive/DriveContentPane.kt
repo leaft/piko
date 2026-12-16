@@ -401,6 +401,10 @@ internal fun DriveContentBody(
                             if (next != tileSize) onSelectTileSize(next)
                         },
                         loading = gallery.loading,
+                        onCloudRefresh = onRefresh.takeIf { gallery.canSync },
+                        syncing = gallery.syncing,
+                        syncCompletion = gallery.syncCompletion,
+                        onSyncNoticeShown = gallery::dismissSyncNotice,
                         preparingTimeOrder = gallery.timeOrderPending,
                         complete = gallery.isComplete,
                         hasMore = gallery.hasMore,

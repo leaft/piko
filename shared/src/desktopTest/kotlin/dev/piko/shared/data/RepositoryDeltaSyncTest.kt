@@ -48,6 +48,7 @@ class RepositoryDeltaSyncTest {
             requests.clear()
             fail.set(true)
             assertTrue(repository.probeRemoteChanges(force = true).isFailure)
+            assertEquals(PikoDriveRepository.TreeSyncOutcome.FAILED, repository.treeBuildProgressFlow.value.completion?.outcome)
             assertEquals(initialCursor, repository.driveTreeIndex.syncCursor)
             assertEquals("before.mp4", repository.driveTreeIndex.file(existing.id)?.name)
             added.forEach { assertNull(repository.driveTreeIndex.file(it.id)) }
@@ -57,6 +58,7 @@ class RepositoryDeltaSyncTest {
             assertEquals(PikoDriveRepository.CanaryProbeResult.INCREMENTAL_PATCH,
                 repository.probeRemoteChanges(force = true).getOrThrow())
             assertEquals(listOf(initialCursor to "", initialCursor to "500"), requests.toList())
+            assertEquals(PikoDriveRepository.TreeSyncOutcome.COMPLETE, repository.treeBuildProgressFlow.value.completion?.outcome)
             assertEquals("after.mp4", repository.driveTreeIndex.file(existing.id)?.name)
             added.forEach { assertNotNull(repository.driveTreeIndex.file(it.id)) }
             assertTrue(repository.driveTreeIndex.syncCursor != initialCursor)

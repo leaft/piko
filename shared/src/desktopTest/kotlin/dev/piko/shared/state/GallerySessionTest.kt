@@ -9,7 +9,12 @@ import dev.piko.shared.data.PikoPathBreadcrumb
 import dev.piko.shared.smoke.FakePikPakServer
 import dev.piko.shared.smoke.awaitUntil
 import dev.piko.shared.smoke.smoke
+import io.github.nihildigit.pikpak.InMemorySessionStore
 import io.github.nihildigit.pikpak.PikPakClient
+import io.github.nihildigit.pikpak.PikPakException
+import io.ktor.client.plugins.HttpSend
+import io.ktor.client.plugins.plugin
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -24,6 +29,99 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class GallerySessionTest {
+    @Test fun emptyAlbumReceivesFirstUploadAndKeepsItAcrossFailureAndRetry() = smoke { scope ->
+        val dir = createTempDirectory("gallery-retry").toFile()
+        val server = FakePikPakServer()
+        val fail = AtomicBoolean(false)
+        val http = server.httpClient()
+        http.plugin(HttpSend).intercept { request ->
+            if (fail.get() && request.url.parameters["with_audit"] == "true") {
+                throw PikPakException(7, "permission_denied", httpStatus = 403)
+            }
+            execute(request)
+        }
+        val client = PikPakClient("smoke@piko.dev", "pw", sessionStore = InMemorySessionStore(), httpClient = http)
+        val repo = PikoDriveRepository(server.provider(client), treeDatabaseFactory = DesktopPikoTreeDatabaseFactory(dir))
+        val session = GallerySession(repo, scope)
+        try {
+            repo.warmDriveTree().getOrThrow()
+            session.updateBrowseOptions(DriveFolderScope(), GalleryOrder.NEWEST)
+            session.open(listOf(PikoDriveRepository.ROOT_BREADCRUMB))
+            awaitUntil("empty timeline ready") { !session.loading && session.showingTimeOrder }
+            assertTrue(session.files.isEmpty())
+            val photo = server.addFile("first.jpg", hash = "first")
+            session.requestCloudRefresh()
+            awaitUntil("first photo") { !session.loading && !session.syncing && session.files.singleOrNull()?.id == photo.id }
+            fail.set(true)
+            session.requestCloudRefresh()
+            awaitUntil("failure notice") { session.syncCompletion?.outcome == PikoDriveRepository.TreeSyncOutcome.FAILED }
+            assertEquals(photo.id, session.files.single().id)
+            val failure = requireNotNull(session.syncCompletion)
+            fail.set(false)
+            session.requestCloudRefresh()
+            awaitUntil("retry with no remote changes") {
+                session.syncCompletion?.outcome == PikoDriveRepository.TreeSyncOutcome.COMPLETE && !session.loading
+            }
+            session.dismissSyncNotice(failure)
+            assertTrue(session.syncCompletion != null)
+            session.dismissSyncNotice(requireNotNull(session.syncCompletion))
+            assertNull(session.syncCompletion)
+        } finally {
+            session.dispose()
+            repo.enterAccount(null)
+            http.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun cloudRefreshAndAutomaticDeltaUpdateAnOpenNestedAlbum() = smoke { scope ->
+        val dir = createTempDirectory("gallery-cloud").toFile()
+        val server = FakePikPakServer()
+        val album = server.addFolder("album")
+        val nested = server.addFolder("nested", album.id)
+        val hidden = server.addFolder("hidden", album.id)
+        fun upload(name: String, time: Long, parent: String = nested.id) =
+            server.addFile("$name.jpg", parent, hash = name).apply {
+                createdTime = java.time.Instant.ofEpochMilli(1_800_000_000_000L + time).toString()
+            }
+        val original = upload("first", 1000L)
+        val repo = PikoDriveRepository(server.provider(), treeDatabaseFactory = DesktopPikoTreeDatabaseFactory(dir))
+        val session = GallerySession(repo, scope)
+        try {
+            repo.warmDriveTree().getOrThrow()
+            session.updateBrowseOptions(DriveFolderScope(excludedIds = setOf(hidden.id)), GalleryOrder.NEWEST)
+            session.open(listOf(PikoDriveRepository.ROOT_BREADCRUMB, PikoPathBreadcrumb(album.id, "album")))
+            awaitUntil("indexed") { !session.loading && session.showingTimeOrder }
+            assertEquals(listOf(original.id), session.files.map { it.id })
+            assertNull(session.syncCompletion)
+            val revision = session.layoutRevision
+            val added = upload("second", 2000L)
+            upload("hidden", 3000L, hidden.id)
+            session.requestCloudRefresh()
+            session.requestCloudRefresh()
+            awaitUntil("manual refresh") {
+                !session.syncing && !session.loading && session.syncCompletion != null && session.files.firstOrNull()?.id == added.id
+            }
+            assertEquals(PikoDriveRepository.TreeSyncOutcome.COMPLETE, session.syncCompletion?.outcome)
+            assertEquals(listOf(added.id, original.id), session.files.map { it.id })
+            val first = session.syncCompletion
+            val third = upload("third", 4000L)
+            repo.probeRemoteChanges(force = true).getOrThrow()
+            awaitUntil("repository sync without a second pull") {
+                !session.loading && session.syncCompletion != null && session.syncCompletion !== first &&
+                    session.files.firstOrNull()?.id == third.id
+            }
+            assertEquals(revision, session.layoutRevision)
+            session.close()
+            assertFalse(session.syncing)
+            assertNull(session.syncCompletion)
+        } finally {
+            session.dispose()
+            repo.enterAccount(null)
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun viewportDemandReceivedDuringLoadingIsRecheckedAfterThePageArrives() = smoke { scope ->
         val server = FakePikPakServer()
         val videos = (1..62).map { server.addVideo("video-$it.mkv") }
@@ -410,6 +508,8 @@ class GallerySessionTest {
         val session = GallerySession(repo, scope)
         session.open(listOf(PikoDriveRepository.ROOT_BREADCRUMB), listed.filter { it.id == chosen.id || it.id == nested.id })
         awaitUntil("所选视频画廊加载完成") { !session.loading && session.isComplete }
+        assertFalse(session.canSync)
+        session.requestCloudRefresh()
         assertEquals(listOf(chosen.id), session.files.map { it.id })
         assertEquals(1, session.selectedVideoCount)
         assertEquals("已选 1 个视频", session.scopeLabel)

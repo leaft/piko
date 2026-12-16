@@ -539,6 +539,10 @@ internal class DriveViewModel(
             duplicateSession.state?.rescan()
             return
         }
+        if (galleryActive && gallery.canSync) {
+            gallery.requestCloudRefresh()
+            return
+        }
         if (galleryActive) gallery.refresh()
         state.load(refresh = true)
     }

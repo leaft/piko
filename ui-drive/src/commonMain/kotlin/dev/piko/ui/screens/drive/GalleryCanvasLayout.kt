@@ -120,7 +120,8 @@ internal class GalleryCanvasLayout(private var restoredAnchor: GalleryAnchor? = 
                 val appending = this.items.size <= effectiveItems.size && this.items.indices.all {
                     this.items[it] == effectiveItems[it]
                 }
-                val anchor = if (!hasScrolled || !appending) retainedAnchor(effectiveItems) else null
+                // At the top, show new arrivals. Further down, keep the visible file fixed.
+                val anchor = if (scrollOffset > 0.0 && (!hasScrolled || !appending)) retainedAnchor(effectiveItems) else null
                 this.items = effectiveItems
                 lanes = buildLanes(effectiveItems, next)
                 if (anchor != null) restore(anchor)
